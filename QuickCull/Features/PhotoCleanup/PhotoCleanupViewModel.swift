@@ -1,0 +1,62 @@
+import Photos
+import SwiftUI
+
+@Observable
+final class PhotoCleanupViewModel {
+    let session: CullSession
+    let photoLibraryService: PhotoLibraryService
+    private(set) var isLoaded = false
+    var showDeleteReview = false
+
+    init(session: CullSession, photoLibraryService: PhotoLibraryService) {
+        self.session = session
+        self.photoLibraryService = photoLibraryService
+    }
+
+    func loadPhotos() {
+        guard !isLoaded else { return }
+        let result = photoLibraryService.fetchAllPhotos()
+        session.assets = result
+        isLoaded = true
+        updateCacheWindow()
+    }
+
+    func handleSwipe(_ direction: SwipeDirection) {
+        guard let identifier = session.currentIdentifier else { return }
+
+        let decision: CullDecision
+        switch direction {
+        case .left, .right:
+            decision = .delete
+        case .up, .down:
+            decision = .keep
+        }
+
+        session.setDecision(decision, forIdentifier: identifier)
+        session.advanceToNextUndecided()
+        updateCacheWindow()
+    }
+
+    func undo() {
+        _ = session.undo()
+        updateCacheWindow()
+    }
+
+    func toggleFavorite() {
+        guard let identifier = session.currentIdentifier else { return }
+        let isFavorited = session.decision(forIdentifier: identifier) == .favorited
+        session.setDecision(isFavorited ? .undecided : .favorited, forIdentifier: identifier)
+    }
+
+    private func updateCacheWindow() {
+        guard let assets = session.assets else { return }
+        let screenSize = UIScreen.main.bounds.size
+        let scale = UIScreen.main.scale
+        let targetSize = CGSize(width: screenSize.width * scale, height: screenSize.height * scale)
+        ImageLoadingService.shared.updateCacheWindow(
+            around: session.currentIndex,
+            in: assets,
+            targetSize: targetSize
+        )
+    }
+}

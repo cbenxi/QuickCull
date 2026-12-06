@@ -1,18 +1,17 @@
-//
-//  QuickCullTests.swift
-//  QuickCullTests
-//
-//  Created by cbx on 2026/11/8.
-//
-
 import Testing
+@testable import QuickCull
 
-struct QuickCullTests {
+/// Smoke coverage that the types the app wires together at launch can be constructed.
+struct AppSmokeTests {
 
-    @Test func example() async throws {
-        // Write your test here and use APIs like `#expect(...)` to check expected conditions.
-        // Swift Testing Documentation
-        // https://developer.apple.com/documentation/testing
+    @Test func launchDependenciesInitialize() {
+        let permissionManager = PhotoPermissionManager()
+        let photoLibraryService = PhotoLibraryService()
+        let session = CullSession()
+
+        #expect(session.totalCount == 0)
+        #expect(session.canUndo == false)
+        #expect(permissionManager.hasAccess == permissionManager.hasFullAccess || permissionManager.hasLimitedAccess)
+        #expect(photoLibraryService.allPhotos == nil)
     }
-
 }

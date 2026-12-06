@@ -1,0 +1,41 @@
+import Photos
+import SwiftUI
+
+@Observable
+final class VideoCleanupViewModel {
+    let session: CullSession
+    let photoLibraryService: PhotoLibraryService
+    private(set) var isLoaded = false
+    var showDeleteReview = false
+
+    init(session: CullSession, photoLibraryService: PhotoLibraryService) {
+        self.session = session
+        self.photoLibraryService = photoLibraryService
+    }
+
+    func loadVideos() {
+        guard !isLoaded else { return }
+        let result = photoLibraryService.fetchAllVideos()
+        session.assets = result
+        isLoaded = true
+    }
+
+    func handleSwipe(_ direction: SwipeDirection) {
+        guard let asset = session.currentAsset else { return }
+
+        let decision: CullDecision
+        switch direction {
+        case .left, .right:
+            decision = .delete
+        case .up, .down:
+            decision = .keep
+        }
+
+        session.setDecision(decision, for: asset)
+        session.advanceToNextUndecided()
+    }
+
+    func undo() {
+        _ = session.undo()
+    }
+}

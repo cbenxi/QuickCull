@@ -1,43 +1,122 @@
-//
-//  QuickCullUITests.swift
-//  QuickCullUITests
-//
-//  Created by cbx on 2026/11/8.
-//
-
 import XCTest
 
 final class QuickCullUITests: XCTestCase {
 
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
     }
 
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+    // MARK: - Load
+
+    func testCleanupScreenLoadsAfterPermissionGrant() throws {
+        let app = launchQuickCull()
+        try waitForCleanupScreen(app)
+
+        XCTAssertTrue(element(app, "photo.card").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "progress.reviewed").exists)
     }
 
-    @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
-        let app = XCUIApplication()
-        app.launch()
+    // MARK: - Decisions
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
+    func testSwipeLeftMarksPhotoForDeletion() throws {
+        let app = launchQuickCull()
+        try waitForCleanupScreen(app)
+
+        element(app, "photo.card").swipeLeft()
+
+        XCTAssertTrue(
+            waitForLabel(element(app, "progress.delete"), "1"),
+            "Delete count did not become 1 after swiping left"
+        )
     }
 
-    @MainActor
-    func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
+    func testSwipeRightMarksPhotoForDeletion() throws {
+        let app = launchQuickCull()
+        try waitForCleanupScreen(app)
+
+        element(app, "photo.card").swipeRight()
+
+        XCTAssertTrue(
+            waitForLabel(element(app, "progress.delete"), "1"),
+            "Delete count did not become 1 after swiping right"
+        )
+    }
+
+    func testSwipeUpMarksPhotoAsKept() throws {
+        let app = launchQuickCull()
+        try waitForCleanupScreen(app)
+
+        element(app, "photo.card").swipeUp()
+
+        XCTAssertTrue(
+            waitForLabel(element(app, "progress.keep"), "1"),
+            "Keep count did not become 1 after swiping up"
+        )
+    }
+
+    func testDoubleTapFavoritesCurrentPhoto() throws {
+        let app = launchQuickCull()
+        try waitForCleanupScreen(app)
+
+        element(app, "photo.card").doubleTap()
+
+        let badge = element(app, "photo.decisionBadge")
+        XCTAssertTrue(
+            badge.waitForExistence(timeout: 10),
+            "No favorite badge appeared after double tapping the photo"
+        )
+        XCTAssertEqual(badge.label, "Favorited")
+    }
+
+    // MARK: - Undo
+
+    func testMultiStepUndoWalksBackEachDecision() throws {
+        let app = launchQuickCull()
+        try waitForCleanupScreen(app)
+
+        let card = element(app, "photo.card")
+        let deleteCount = element(app, "progress.delete")
+
+        for expected in ["1", "2", "3"] {
+            card.swipeLeft()
+            XCTAssertTrue(
+                waitForLabel(deleteCount, expected),
+                "Delete count did not reach \(expected)"
+            )
         }
+
+        let undo = button(app, "toolbar.undo")
+        for expected in ["2", "1", "0"] {
+            XCTAssertTrue(undo.waitForExistence(timeout: 5))
+            undo.tap()
+            XCTAssertTrue(
+                waitForLabel(deleteCount, expected),
+                "Undo did not bring the delete count back to \(expected)"
+            )
+        }
+    }
+
+    // MARK: - Delete review
+
+    func testDeleteReviewSheetListsMarkedPhotos() throws {
+        let app = launchQuickCull()
+        try waitForCleanupScreen(app)
+
+        let card = element(app, "photo.card")
+        let deleteCount = element(app, "progress.delete")
+
+        card.swipeLeft()
+        XCTAssertTrue(waitForLabel(deleteCount, "1"))
+        card.swipeLeft()
+        XCTAssertTrue(waitForLabel(deleteCount, "2"))
+
+        button(app, "toolbar.deleteReview").tap()
+
+        let summary = element(app, "deleteReview.count")
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertEqual(summary.label, "2 photos marked for deletion")
+
+        button(app, "deleteReview.done").tap()
+        XCTAssertTrue(element(app, "progress.reviewed").waitForExistence(timeout: 5))
     }
 }
