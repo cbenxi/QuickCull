@@ -8,6 +8,7 @@ struct VideoCleanupView: View {
     @State private var viewModel: VideoCleanupViewModel?
     @State private var isFullscreen = false
     @State private var isPlaying = true
+    @State private var showScopeSelection = false
 
     var body: some View {
         ZStack {
@@ -17,7 +18,7 @@ struct VideoCleanupView: View {
                 if vm.isLoaded, session.totalCount > 0 {
                     videoContent(vm: vm)
                 } else if vm.isLoaded {
-                    emptyState
+                    emptyContent
                 } else {
                     ProgressView("正在加载视频…")
                         .foregroundStyle(.white)
@@ -57,6 +58,14 @@ struct VideoCleanupView: View {
             set: { viewModel?.showDeleteReview = $0 }
         )) {
             DeleteReviewView(session: session)
+        }
+        .scopeSwitch(
+            isPresented: $showScopeSelection,
+            session: session,
+            photoLibraryService: photoLibraryService,
+            videoOnly: true
+        ) { assets, title in
+            viewModel?.applyScope(assets, title: title)
         }
         .supportedOrientations(.all)
         .task {
@@ -98,10 +107,33 @@ struct VideoCleanupView: View {
                 CullBottomBar(
                     identifier: session.currentIdentifier,
                     tagStore: tagStore,
-                    hint: "左右滑删除 · 上下滑保留 · 点击画面隐藏控制"
+                    hint: "左右滑删除 · 上下滑保留 · 点击画面隐藏控制",
+                    scopeTitle: scopeTitle,
+                    onScopeTap: { showScopeSelection = true }
                 )
             }
         }
+    }
+
+    /// Shown when the chosen scope has no videos. The video page has no top-left scope button,
+    /// so the bottom bar stays here to let the user pick another scope.
+    private var emptyContent: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            emptyState
+            Spacer(minLength: 0)
+            CullBottomBar(
+                identifier: nil,
+                tagStore: tagStore,
+                hint: nil,
+                scopeTitle: scopeTitle,
+                onScopeTap: { showScopeSelection = true }
+            )
+        }
+    }
+
+    private var scopeTitle: String {
+        session.scopeTitle ?? "所有视频"
     }
 
     private var progressBar: some View {

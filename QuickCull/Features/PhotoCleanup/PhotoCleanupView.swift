@@ -24,7 +24,7 @@ struct PhotoCleanupView: View {
                     if vm.isLoaded, session.totalCount > 0 {
                         photoContent(vm: vm)
                     } else if vm.isLoaded {
-                        emptyState
+                        emptyContent
                     } else {
                         ProgressView("正在加载照片…")
                     }
@@ -98,15 +98,16 @@ struct PhotoCleanupView: View {
             )) {
                 DeleteReviewView(session: session)
             }
-            .sheet(isPresented: $showScopeSelection) {
-                ScopeSelectionSheet(photoLibraryService: photoLibraryService) { result in
-                    session.reset()
-                    session.assets = result
-                }
-            }
             .sheet(isPresented: $showSettings) {
                 SettingsView(permissionManager: permissionManager)
             }
+        }
+        .scopeSwitch(
+            isPresented: $showScopeSelection,
+            session: session,
+            photoLibraryService: photoLibraryService
+        ) { assets, title in
+            viewModel?.applyScope(assets, title: title)
         }
         .task {
             let vm = PhotoCleanupViewModel(
@@ -156,10 +157,32 @@ struct PhotoCleanupView: View {
                 CullBottomBar(
                     identifier: session.currentIdentifier,
                     tagStore: tagStore,
-                    hint: "左右滑删除 · 上下滑保留 · 双击收藏"
+                    hint: "左右滑删除 · 上下滑保留 · 双击收藏",
+                    scopeTitle: scopeTitle,
+                    onScopeTap: { showScopeSelection = true }
                 )
             }
         }
+    }
+
+    /// Shown when the chosen scope has no photos. The bottom bar stays so the scope can still be changed.
+    private var emptyContent: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            emptyState
+            Spacer(minLength: 0)
+            CullBottomBar(
+                identifier: nil,
+                tagStore: tagStore,
+                hint: nil,
+                scopeTitle: scopeTitle,
+                onScopeTap: { showScopeSelection = true }
+            )
+        }
+    }
+
+    private var scopeTitle: String {
+        session.scopeTitle ?? "所有照片"
     }
 
     private var progressBar: some View {

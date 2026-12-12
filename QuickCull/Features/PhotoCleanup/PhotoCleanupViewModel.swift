@@ -21,6 +21,12 @@ final class PhotoCleanupViewModel {
         updateCacheWindow()
     }
 
+    /// Caller must confirm first when the session holds marks, because this clears them.
+    func applyScope(_ assets: PHFetchResult<PHAsset>, title: String) {
+        session.applyScope(assets, title: title)
+        updateCacheWindow()
+    }
+
     func handleSwipe(_ direction: SwipeDirection) {
         guard let identifier = session.currentIdentifier else { return }
 

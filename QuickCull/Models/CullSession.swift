@@ -6,6 +6,8 @@ final class CullSession {
     private(set) var undoStack: [CullAction] = []
     private(set) var currentIndex: Int = 0
     var assets: PHFetchResult<PHAsset>?
+    /// Name of the chosen clean-up scope. nil means the default scope for the page (all photos or all videos).
+    var scopeTitle: String?
 
     /// Ordering used when the session runs without a fetch result, such as in tests and previews.
     private let fixedIdentifiers: [String]?
@@ -28,6 +30,11 @@ final class CullSession {
 
     var deleteCount: Int {
         decisions.values.filter { $0 == .delete }.count
+    }
+
+    /// Marks that a scope switch would clear: keeps, favorites, and deletes.
+    var markCount: Int {
+        keepCount + deleteCount
     }
 
     func identifier(at index: Int) -> String? {
@@ -136,5 +143,13 @@ final class CullSession {
         decisions.removeAll()
         undoStack.removeAll()
         currentIndex = 0
+    }
+
+    /// Switches to a new clean-up scope. This clears every mark and the undo history,
+    /// so the UI must confirm with the user first whenever marks exist.
+    func applyScope(_ assets: PHFetchResult<PHAsset>, title: String) {
+        reset()
+        self.assets = assets
+        scopeTitle = title
     }
 }
