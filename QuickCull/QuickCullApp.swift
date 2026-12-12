@@ -13,13 +13,15 @@ struct QuickCullApp: App {
     @State private var permissionManager = PhotoPermissionManager()
     @State private var photoLibraryService = PhotoLibraryService()
     @State private var session = CullSession()
+    @State private var tagStore = TagStore()
 
     var body: some Scene {
         WindowGroup {
             ContentView(
                 permissionManager: permissionManager,
                 photoLibraryService: photoLibraryService,
-                session: session
+                session: session,
+                tagStore: tagStore
             )
             .task {
                 if permissionManager.authorizationStatus == .notDetermined {

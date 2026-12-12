@@ -11,17 +11,17 @@ struct PermissionView: View {
                 .font(.system(size: 64))
                 .foregroundStyle(.secondary)
 
-            Text("Photo Access Required")
+            Text("需要照片访问权限")
                 .font(.title2.bold())
 
             if permissionManager.isDenied {
-                Text("QuickCull needs access to your photo library to help you clean up photos. Please enable access in Settings.")
+                Text("QuickCull 需要访问你的照片库才能帮你整理照片。请在系统设置中开启访问权限。")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
 
-                Button("Open Settings") {
+                Button("打开系统设置") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
                     }
@@ -29,13 +29,13 @@ struct PermissionView: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("permission.openSettings")
             } else {
-                Text("QuickCull needs access to your photo library to help you quickly review and clean up photos and videos.")
+                Text("QuickCull 需要访问你的照片库，帮你快速整理照片和视频。")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
 
-                Button("Allow Photo Access") {
+                Button("允许访问照片") {
                     Task {
                         await permissionManager.requestAuthorization()
                     }

@@ -2,9 +2,18 @@ import SwiftUI
 import Photos
 
 struct DeleteReviewView: View {
-    let session: CullSession
+    @State private var viewModel: DeleteReviewViewModel
     @Environment(\.dismiss) private var dismiss
-    @State private var isDeleting = false
+
+    init(session: CullSession) {
+        self.init(session: session, deleter: SystemPhotoDeleter())
+    }
+
+    init(session: CullSession, deleter: PhotoDeleting) {
+        _viewModel = State(initialValue: DeleteReviewViewModel(session: session, deleter: deleter))
+    }
+
+    private var session: CullSession { viewModel.session }
 
     var body: some View {
         NavigationStack {
@@ -15,20 +24,24 @@ struct DeleteReviewView: View {
                     deleteGrid
                 }
             }
-            .navigationTitle("Review Deletions")
+            .navigationTitle("待删除照片")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button("完成") { dismiss() }
                         .accessibilityIdentifier("deleteReview.done")
                 }
                 ToolbarItem(placement: .destructiveAction) {
                     if !session.deletedAssets.isEmpty {
-                        Button("Delete All") {
-                            deleteMarkedPhotos()
+                        Button("全部删除") {
+                            Task {
+                                if await viewModel.confirmDeletion() {
+                                    dismiss()
+                                }
+                            }
                         }
                         .foregroundStyle(.red)
-                        .disabled(isDeleting)
+                        .disabled(viewModel.isDeleting)
                         .accessibilityIdentifier("deleteReview.confirm")
                     }
                 }
@@ -43,13 +56,13 @@ struct DeleteReviewView: View {
             ], spacing: 2) {
                 ForEach(session.deletedAssets, id: \.localIdentifier) { asset in
                     DeleteReviewThumbnail(asset: asset) {
-                        session.setDecision(.undecided, for: asset)
+                        viewModel.unmark(asset.localIdentifier)
                     }
                 }
             }
             .padding(2)
 
-            Text("\(session.deleteCount) photos marked for deletion")
+            Text("\(session.deleteCount) 张照片待删除")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding()
@@ -62,32 +75,11 @@ struct DeleteReviewView: View {
             Image(systemName: "checkmark.circle")
                 .font(.system(size: 48))
                 .foregroundStyle(.green)
-            Text("No Photos to Delete")
+            Text("没有待删除的照片")
                 .font(.title3)
-            Text("You haven't marked any photos for deletion yet.")
+            Text("你还没有标记任何待删除的照片。")
                 .font(.body)
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    private func deleteMarkedPhotos() {
-        let assets = session.deletedAssets
-        guard !assets.isEmpty else { return }
-
-        isDeleting = true
-        let assetArray = assets as [PHAsset]
-
-        PHPhotoLibrary.shared().performChanges {
-            PHAssetChangeRequest.deleteAssets(assetArray as NSFastEnumeration)
-        } completionHandler: { success, _ in
-            DispatchQueue.main.async {
-                isDeleting = false
-                if success {
-                    let ids = Set(assetArray.map(\.localIdentifier))
-                    session.removeDeletedAssets(ids)
-                    dismiss()
-                }
-            }
         }
     }
 }
@@ -118,10 +110,11 @@ private struct DeleteReviewThumbnail: View {
                     .foregroundStyle(.white)
                     .background(Circle().fill(.black.opacity(0.5)))
             }
+            .accessibilityLabel("取消待删除")
             .padding(4)
         }
         .onAppear {
-            ImageLoadingService.shared.requestImage(
+            _ = ImageLoadingService.shared.requestImage(
                 for: asset,
                 targetSize: CGSize(width: 200, height: 200),
                 contentMode: .aspectFill

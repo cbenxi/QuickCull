@@ -16,45 +16,43 @@ struct ScopeSelectionSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Media Type") {
+                Section("媒体类型") {
                     Button {
                         selectedScope = .allPhotos
-                        let result = photoLibraryService.fetchAllPhotos()
-                        onSelect(result)
+                        onSelect(photoLibraryService.fetchAllPhotos())
                         dismiss()
                     } label: {
-                        Label("All Photos", systemImage: "photo.on.rectangle")
+                        Label("所有照片", systemImage: "photo.on.rectangle")
                     }
 
                     Button {
                         selectedScope = .allVideos
-                        let result = photoLibraryService.fetchAllVideos()
-                        onSelect(result)
+                        onSelect(photoLibraryService.fetchAllVideos())
                         dismiss()
                     } label: {
-                        Label("All Videos", systemImage: "video")
+                        Label("所有视频", systemImage: "video")
                     }
                 }
 
                 if !photoLibraryService.albums.isEmpty {
-                    Section("Albums") {
+                    Section("相册") {
                         ForEach(photoLibraryService.albums, id: \.localIdentifier) { album in
                             Button {
-                                let result = photoLibraryService.fetchAssets(in: album)
-                                onSelect(result)
+                                selectedScope = .album(album.localIdentifier)
+                                onSelect(photoLibraryService.fetchAssets(in: album))
                                 dismiss()
                             } label: {
-                                Label(album.localizedTitle ?? "Untitled", systemImage: "rectangle.stack")
+                                Label(album.localizedTitle ?? "未命名相册", systemImage: "rectangle.stack")
                             }
                         }
                     }
                 }
             }
-            .navigationTitle("Select Scope")
+            .navigationTitle("选择清理范围")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("取消") { dismiss() }
                 }
             }
         }

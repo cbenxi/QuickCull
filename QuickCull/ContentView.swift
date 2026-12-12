@@ -11,6 +11,7 @@ struct ContentView: View {
     let permissionManager: PhotoPermissionManager
     let photoLibraryService: PhotoLibraryService
     let session: CullSession
+    let tagStore: TagStore
     @State private var videoSession = CullSession()
     @State private var selectedTab: AppTab = .photos
 
@@ -22,19 +23,21 @@ struct ContentView: View {
         Group {
             if permissionManager.hasAccess {
                 TabView(selection: $selectedTab) {
-                    Tab("Photos", systemImage: "photo.on.rectangle", value: .photos) {
+                    Tab("照片", systemImage: "photo.on.rectangle", value: .photos) {
                         PhotoCleanupView(
                             session: session,
                             photoLibraryService: photoLibraryService,
-                            permissionManager: permissionManager
+                            permissionManager: permissionManager,
+                            tagStore: tagStore
                         )
                     }
 
-                    Tab("Videos", systemImage: "video", value: .videos) {
+                    Tab("视频", systemImage: "video", value: .videos) {
                         NavigationStack {
                             VideoCleanupView(
                                 session: videoSession,
-                                photoLibraryService: photoLibraryService
+                                photoLibraryService: photoLibraryService,
+                                tagStore: tagStore
                             )
                         }
                     }

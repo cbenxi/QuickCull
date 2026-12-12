@@ -65,7 +65,7 @@ final class QuickCullUITests: XCTestCase {
             badge.waitForExistence(timeout: 10),
             "No favorite badge appeared after double tapping the photo"
         )
-        XCTAssertEqual(badge.label, "Favorited")
+        XCTAssertEqual(badge.label, "已收藏")
     }
 
     // MARK: - Undo
@@ -114,7 +114,7 @@ final class QuickCullUITests: XCTestCase {
 
         let summary = element(app, "deleteReview.count")
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        XCTAssertEqual(summary.label, "2 photos marked for deletion")
+        XCTAssertEqual(summary.label, "2 张照片待删除")
 
         button(app, "deleteReview.done").tap()
         XCTAssertTrue(element(app, "progress.reviewed").waitForExistence(timeout: 5))

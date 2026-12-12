@@ -9,16 +9,16 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Photo Library") {
+                Section("照片库") {
                     HStack {
-                        Text("Permission Status")
+                        Text("权限状态")
                         Spacer()
                         Text(permissionStatusText)
                             .foregroundStyle(.secondary)
                     }
 
                     if permissionManager.hasLimitedAccess {
-                        Button("Manage Selected Photos") {
+                        Button("管理可访问的照片") {
                             PHPhotoLibrary.shared().presentLimitedLibraryPicker(
                                 from: UIApplication.shared.connectedScenes
                                     .compactMap { $0 as? UIWindowScene }
@@ -30,7 +30,7 @@ struct SettingsView: View {
                     }
 
                     if permissionManager.isDenied {
-                        Button("Open Settings") {
+                        Button("打开系统设置") {
                             if let url = URL(string: UIApplication.openSettingsURLString) {
                                 UIApplication.shared.open(url)
                             }
@@ -38,33 +38,33 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("About") {
+                Section("关于") {
                     HStack {
-                        Text("Version")
+                        Text("版本")
                         Spacer()
                         Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
                             .foregroundStyle(.secondary)
                     }
 
                     HStack {
-                        Text("Build")
+                        Text("构建号")
                         Spacer()
                         Text(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1")
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                Section("Privacy") {
-                    Label("All photos are processed on-device", systemImage: "lock.shield")
-                    Label("No data uploaded to servers", systemImage: "icloud.slash")
-                    Label("No ads, ever", systemImage: "hand.raised")
+                Section("隐私") {
+                    Label("照片仅在本机处理", systemImage: "lock.shield")
+                    Label("不会上传照片到服务器", systemImage: "icloud.slash")
+                    Label("完全无广告", systemImage: "hand.raised")
                 }
             }
-            .navigationTitle("Settings")
+            .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("完成") { dismiss() }
                 }
             }
         }
@@ -72,12 +72,12 @@ struct SettingsView: View {
 
     private var permissionStatusText: String {
         switch permissionManager.authorizationStatus {
-        case .authorized: return "Full Access"
-        case .limited: return "Limited Access"
-        case .denied: return "Denied"
-        case .restricted: return "Restricted"
-        case .notDetermined: return "Not Determined"
-        @unknown default: return "Unknown"
+        case .authorized: return "完全访问"
+        case .limited: return "有限访问"
+        case .denied: return "已拒绝"
+        case .restricted: return "受限制"
+        case .notDetermined: return "未决定"
+        @unknown default: return "未知"
         }
     }
 }

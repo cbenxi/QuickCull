@@ -64,6 +64,16 @@ final class CullSession {
         return result
     }
 
+    /// Identifiers marked for deletion, in library order. Works with or without a fetch result.
+    var deletedIdentifiers: [String] {
+        (0..<totalCount).compactMap { index in
+            guard let identifier = identifier(at: index), decisions[identifier] == .delete else {
+                return nil
+            }
+            return identifier
+        }
+    }
+
     func setDecision(_ decision: CullDecision, forIdentifier identifier: String) {
         let previous = decisions[identifier] ?? .undecided
         let action = CullAction(

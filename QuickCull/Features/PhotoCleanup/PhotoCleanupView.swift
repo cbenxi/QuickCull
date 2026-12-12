@@ -5,6 +5,7 @@ struct PhotoCleanupView: View {
     let session: CullSession
     let photoLibraryService: PhotoLibraryService
     let permissionManager: PhotoPermissionManager
+    let tagStore: TagStore
     @State private var viewModel: PhotoCleanupViewModel?
     @State private var isFullscreen = false
     @State private var showSwipeHint = false
@@ -25,7 +26,7 @@ struct PhotoCleanupView: View {
                     } else if vm.isLoaded {
                         emptyState
                     } else {
-                        ProgressView("Loading photos...")
+                        ProgressView("正在加载照片…")
                     }
                 }
 
@@ -46,6 +47,7 @@ struct PhotoCleanupView: View {
                             } label: {
                                 Image(systemName: "arrow.uturn.backward")
                             }
+                            .accessibilityLabel("撤销")
                             .accessibilityIdentifier("toolbar.undo")
                         }
 
@@ -54,6 +56,7 @@ struct PhotoCleanupView: View {
                         } label: {
                             Image(systemName: "line.3.horizontal.decrease.circle")
                         }
+                        .accessibilityLabel("选择清理范围")
                         .accessibilityIdentifier("toolbar.scope")
                     }
                 }
@@ -65,6 +68,7 @@ struct PhotoCleanupView: View {
                             } label: {
                                 Image(systemName: "square.and.arrow.up")
                             }
+                            .accessibilityLabel("分享")
                             .accessibilityIdentifier("toolbar.share")
                         }
 
@@ -74,6 +78,7 @@ struct PhotoCleanupView: View {
                             } label: {
                                 Label("\(session.deleteCount)", systemImage: "trash")
                             }
+                            .accessibilityLabel("待删除 \(session.deleteCount) 张")
                             .accessibilityIdentifier("toolbar.deleteReview")
                         }
 
@@ -82,6 +87,7 @@ struct PhotoCleanupView: View {
                         } label: {
                             Image(systemName: "gearshape")
                         }
+                        .accessibilityLabel("设置")
                         .accessibilityIdentifier("toolbar.settings")
                     }
                 }
@@ -147,7 +153,11 @@ struct PhotoCleanupView: View {
             Spacer(minLength: 0)
 
             if !isFullscreen {
-                bottomBar
+                CullBottomBar(
+                    identifier: session.currentIdentifier,
+                    tagStore: tagStore,
+                    hint: "左右滑删除 · 上下滑保留 · 双击收藏"
+                )
             }
         }
     }
@@ -186,43 +196,14 @@ struct PhotoCleanupView: View {
         .padding(.top, 4)
     }
 
-    private var bottomBar: some View {
-        HStack(spacing: 32) {
-            VStack {
-                Image(systemName: "arrow.left.arrow.right")
-                    .foregroundStyle(.red)
-                Text("Delete")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack {
-                Image(systemName: "arrow.up.arrow.down")
-                    .foregroundStyle(.green)
-                Text("Keep")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack {
-                Image(systemName: "hand.tap")
-                    .foregroundStyle(.pink)
-                Text("Favorite")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.bottom, 8)
-    }
-
     private var emptyState: some View {
         VStack(spacing: 16) {
             Image(systemName: "photo.stack")
                 .font(.system(size: 48))
                 .foregroundStyle(.secondary)
-            Text("No Photos Found")
+            Text("没有找到照片")
                 .font(.title3)
-            Text("Your photo library appears to be empty.")
+            Text("你的照片库里还没有照片。")
                 .font(.body)
                 .foregroundStyle(.secondary)
         }

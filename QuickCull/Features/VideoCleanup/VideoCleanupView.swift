@@ -4,6 +4,7 @@ import Photos
 struct VideoCleanupView: View {
     let session: CullSession
     let photoLibraryService: PhotoLibraryService
+    let tagStore: TagStore
     @State private var viewModel: VideoCleanupViewModel?
     @State private var isFullscreen = false
     @State private var isPlaying = true
@@ -18,13 +19,13 @@ struct VideoCleanupView: View {
                 } else if vm.isLoaded {
                     emptyState
                 } else {
-                    ProgressView("Loading videos...")
+                    ProgressView("正在加载视频…")
                         .foregroundStyle(.white)
                 }
             }
         }
         .toolbar(isFullscreen ? .hidden : .automatic, for: .navigationBar)
-        .navigationTitle(isFullscreen ? "" : "Video Cleanup")
+        .navigationTitle(isFullscreen ? "" : "视频清理")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
@@ -35,6 +36,8 @@ struct VideoCleanupView: View {
                     } label: {
                         Image(systemName: "arrow.uturn.backward")
                     }
+                    .accessibilityLabel("撤销")
+                    .accessibilityIdentifier("video.toolbar.undo")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -44,6 +47,8 @@ struct VideoCleanupView: View {
                     } label: {
                         Label("\(session.deleteCount)", systemImage: "trash")
                     }
+                    .accessibilityLabel("待删除 \(session.deleteCount) 个")
+                    .accessibilityIdentifier("video.toolbar.deleteReview")
                 }
             }
         }
@@ -90,7 +95,11 @@ struct VideoCleanupView: View {
             }
 
             if !isFullscreen {
-                bottomInfo
+                CullBottomBar(
+                    identifier: session.currentIdentifier,
+                    tagStore: tagStore,
+                    hint: "左右滑删除 · 上下滑保留 · 点击画面隐藏控制"
+                )
             }
         }
     }
@@ -122,36 +131,15 @@ struct VideoCleanupView: View {
         .padding(.top, 4)
     }
 
-    private var bottomInfo: some View {
-        HStack(spacing: 32) {
-            VStack {
-                Image(systemName: "arrow.left.arrow.right")
-                    .foregroundStyle(.red)
-                Text("Delete")
-                    .font(.caption2)
-                    .foregroundStyle(.gray)
-            }
-
-            VStack {
-                Image(systemName: "arrow.up.arrow.down")
-                    .foregroundStyle(.green)
-                Text("Keep")
-                    .font(.caption2)
-                    .foregroundStyle(.gray)
-            }
-        }
-        .padding(.bottom, 8)
-    }
-
     private var emptyState: some View {
         VStack(spacing: 16) {
             Image(systemName: "video.slash")
                 .font(.system(size: 48))
                 .foregroundStyle(.gray)
-            Text("No Videos Found")
+            Text("没有找到视频")
                 .font(.title3)
                 .foregroundStyle(.white)
-            Text("Your photo library has no videos.")
+            Text("你的照片库里还没有视频。")
                 .font(.body)
                 .foregroundStyle(.gray)
         }

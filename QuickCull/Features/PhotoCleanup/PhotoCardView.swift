@@ -38,7 +38,7 @@ struct PhotoCardView: View {
                 if isLivePhoto {
                     VStack {
                         HStack {
-                            Label("LIVE", systemImage: "livephoto")
+                            Label("实况", systemImage: "livephoto")
                                 .font(.caption2.bold())
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 8)
@@ -82,11 +82,11 @@ struct PhotoCardView: View {
     private var decisionOverlay: some View {
         switch decision {
         case .keep:
-            overlayBadge(systemName: "checkmark.circle.fill", color: .green, label: "Kept")
+            overlayBadge(systemName: "checkmark.circle.fill", color: .green, label: "已保留")
         case .delete:
-            overlayBadge(systemName: "trash.circle.fill", color: .red, label: "Marked for deletion")
+            overlayBadge(systemName: "trash.circle.fill", color: .red, label: "待删除")
         case .favorited:
-            overlayBadge(systemName: "heart.circle.fill", color: .pink, label: "Favorited")
+            overlayBadge(systemName: "heart.circle.fill", color: .pink, label: "已收藏")
         case .undecided:
             EmptyView()
         }
