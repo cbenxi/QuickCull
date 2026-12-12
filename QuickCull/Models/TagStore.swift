@@ -3,8 +3,12 @@ import Observation
 
 /// Tags attached to individual photos or videos, keyed by PhotoKit local identifier.
 ///
-/// Tags live in memory for the current app run only. They are not part of the undo history,
-/// because the PRD has not yet decided whether undo should cover tag edits.
+/// Tags live in memory for the current app run only.
+///
+/// Tag edits do not enter the undo history. `CullSession.undoStack` records only cleanup decisions,
+/// and `TagStore` has no reference to it, so adding or removing a tag never changes `canUndo`.
+/// Reason: PRD section 16, item 10 asks whether undo covers tag edits. The PRD has no recorded
+/// answer yet, so this is the current behavior. Covered by `UndoTagUITests`.
 @Observable
 final class TagStore {
     private(set) var tagsByIdentifier: [String: [String]] = [:]
