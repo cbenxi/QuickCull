@@ -3,8 +3,8 @@ import Observation
 
 /// Tags attached to individual photos or videos, keyed by PhotoKit local identifier.
 ///
-/// Tags live in memory for the current app run only. They are not part of the undo history,
-/// because the PRD has not yet decided whether undo should cover tag edits.
+/// Tags live in memory for the current app run only. Tag edits are not part of the undo history,
+/// because undo only reverts delete marks (PRD section 5.4).
 @Observable
 final class TagStore {
     private(set) var tagsByIdentifier: [String: [String]] = [:]

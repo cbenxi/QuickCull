@@ -76,7 +76,7 @@ struct CullSessionTests {
     @Test func undoRestoresPreviousDecisionAndIndex() {
         let session = makeSession(3)
         session.moveToIndex(2)
-        session.setDecision(.keep, forIdentifier: "asset-2")
+        session.setDecision(.delete, forIdentifier: "asset-2")
         session.moveToIndex(1)
 
         let action = session.undo()
@@ -88,35 +88,79 @@ struct CullSessionTests {
         #expect(session.canUndo == false)
     }
 
-    @Test func undoUnwindsMultipleDecisionsInReverseOrder() {
+    @Test func undoUnwindsDeleteMarksInReverseOrderAndKeepsOtherDecisions() {
         let session = makeSession(3)
         session.setDecision(.delete, forIdentifier: "asset-0")
         session.setDecision(.keep, forIdentifier: "asset-1")
-        session.setDecision(.favorited, forIdentifier: "asset-2")
+        session.setDecision(.delete, forIdentifier: "asset-2")
 
         _ = session.undo()
         #expect(session.decision(forIdentifier: "asset-2") == .undecided)
         #expect(session.decision(forIdentifier: "asset-1") == .keep)
 
         _ = session.undo()
-        #expect(session.decision(forIdentifier: "asset-1") == .undecided)
-        #expect(session.decision(forIdentifier: "asset-0") == .delete)
-
-        _ = session.undo()
-        #expect(session.reviewedCount == 0)
+        #expect(session.decision(forIdentifier: "asset-0") == .undecided)
+        #expect(session.decision(forIdentifier: "asset-1") == .keep)
         #expect(session.canUndo == false)
     }
 
-    @Test func undoOfRepeatedDecisionRestoresIntermediateState() {
+    @Test func undoOfRepeatedDeleteRestoresIntermediateState() {
         let session = makeSession(1)
         session.setDecision(.delete, forIdentifier: "asset-0")
-        session.setDecision(.keep, forIdentifier: "asset-0")
+        session.setDecision(.undecided, forIdentifier: "asset-0")
 
         _ = session.undo()
         #expect(session.decision(forIdentifier: "asset-0") == .delete)
 
         _ = session.undo()
         #expect(session.decision(forIdentifier: "asset-0") == .undecided)
+    }
+
+    @Test func redundantUndecidedChangeKeepsUndoHistory() {
+        let session = makeSession(1)
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.setDecision(.undecided, forIdentifier: "asset-0")
+        session.setDecision(.undecided, forIdentifier: "asset-0")
+
+        _ = session.undo()
+        #expect(session.decision(forIdentifier: "asset-0") == .delete)
+    }
+
+    @Test func keepIsNotUndoable() {
+        let session = makeSession(2)
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.setDecision(.keep, forIdentifier: "asset-1")
+
+        _ = session.undo()
+
+        #expect(session.decision(forIdentifier: "asset-0") == .undecided)
+        #expect(session.decision(forIdentifier: "asset-1") == .keep)
+        #expect(session.canUndo == false)
+    }
+
+    @Test func favoriteIsNotUndoable() {
+        let session = makeSession(2)
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.setDecision(.favorited, forIdentifier: "asset-1")
+
+        _ = session.undo()
+
+        #expect(session.decision(forIdentifier: "asset-0") == .undecided)
+        #expect(session.decision(forIdentifier: "asset-1") == .favorited)
+        #expect(session.canUndo == false)
+    }
+
+    @Test func keepOnPendingDeleteMakesThatDeleteUnundoable() {
+        let session = makeSession(2)
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.setDecision(.delete, forIdentifier: "asset-1")
+        session.setDecision(.favorited, forIdentifier: "asset-0")
+
+        _ = session.undo()
+
+        #expect(session.decision(forIdentifier: "asset-1") == .undecided)
+        #expect(session.decision(forIdentifier: "asset-0") == .favorited)
+        #expect(session.canUndo == false)
     }
 
     // MARK: - Navigation
@@ -182,14 +226,14 @@ struct CullSessionTests {
     @Test func removeDeletedAssetsClearsDecisionsAndUndoHistory() {
         let session = makeSession(3)
         session.setDecision(.delete, forIdentifier: "asset-0")
-        session.setDecision(.keep, forIdentifier: "asset-1")
+        session.setDecision(.delete, forIdentifier: "asset-1")
         session.setDecision(.delete, forIdentifier: "asset-2")
 
         session.removeDeletedAssets(["asset-0", "asset-2"])
 
         #expect(session.decision(forIdentifier: "asset-0") == .undecided)
         #expect(session.decision(forIdentifier: "asset-2") == .undecided)
-        #expect(session.decision(forIdentifier: "asset-1") == .keep)
+        #expect(session.decision(forIdentifier: "asset-1") == .delete)
         #expect(session.undoStack.count == 1)
         #expect(session.undoStack.first?.assetIdentifier == "asset-1")
     }

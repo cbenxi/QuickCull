@@ -86,6 +86,31 @@ struct PhotoCleanupViewModelTests {
         #expect(viewModel.session.canUndo == false)
     }
 
+    @Test func undoAfterFavoriteKeepsTheFavorite() {
+        let viewModel = makeViewModel()
+        viewModel.handleSwipe(.left)
+        viewModel.toggleFavorite()
+
+        viewModel.undo()
+
+        #expect(viewModel.session.decision(forIdentifier: "asset-0") == .undecided)
+        #expect(viewModel.session.decision(forIdentifier: "asset-1") == .favorited)
+        #expect(viewModel.session.currentIndex == 0)
+        #expect(viewModel.session.canUndo == false)
+    }
+
+    @Test func undoAfterKeepSwipeRevertsOnlyTheDelete() {
+        let viewModel = makeViewModel()
+        viewModel.handleSwipe(.left)
+        viewModel.handleSwipe(.up)
+
+        viewModel.undo()
+
+        #expect(viewModel.session.decision(forIdentifier: "asset-0") == .undecided)
+        #expect(viewModel.session.decision(forIdentifier: "asset-1") == .keep)
+        #expect(viewModel.session.currentIndex == 0)
+    }
+
     @Test func undoOnEmptyHistoryIsNoOp() {
         let viewModel = makeViewModel()
         viewModel.undo()

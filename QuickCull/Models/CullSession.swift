@@ -76,14 +76,24 @@ final class CullSession {
 
     func setDecision(_ decision: CullDecision, forIdentifier identifier: String) {
         let previous = decisions[identifier] ?? .undecided
-        let action = CullAction(
+        decisions[identifier] = decision
+
+        // Only setting and clearing a delete mark are undoable (PRD 5.4).
+        guard decision == .delete || (previous == .delete && decision == .undecided) else {
+            // Keep and favorite changes are permanent. Drop this photo's pending undo entries so
+            // undo never restores a delete mark that this change replaced.
+            if previous != decision {
+                undoStack.removeAll { $0.assetIdentifier == identifier }
+            }
+            return
+        }
+
+        undoStack.append(CullAction(
             assetIdentifier: identifier,
             previousDecision: previous,
             newDecision: decision,
             index: currentIndex
-        )
-        decisions[identifier] = decision
-        undoStack.append(action)
+        ))
     }
 
     func setDecision(_ decision: CullDecision, for asset: PHAsset) {

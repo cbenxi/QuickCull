@@ -12,7 +12,7 @@ final class DeleteReviewViewModel {
         self.deleter = deleter
     }
 
-    /// Clears a photo's delete mark. The change goes into the undo history like any other decision.
+    /// Clears a photo's delete mark. Clearing a delete mark is undoable, so undo can restore it.
     func unmark(_ identifier: String) {
         session.setDecision(.undecided, forIdentifier: identifier)
     }
