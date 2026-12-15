@@ -24,9 +24,13 @@ final class PhotoLibraryService {
         return result
     }
 
-    func fetchAssets(in collection: PHAssetCollection) -> PHFetchResult<PHAsset> {
+    /// Assets in an album, optionally limited to one media type. Albums hold photos and videos together.
+    func fetchAssets(in collection: PHAssetCollection, mediaType: PHAssetMediaType? = nil) -> PHFetchResult<PHAsset> {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        if let mediaType {
+            options.predicate = NSPredicate(format: "mediaType == %d", mediaType.rawValue)
+        }
         return PHAsset.fetchAssets(in: collection, options: options)
     }
 

@@ -3,7 +3,10 @@ import Photos
 
 struct ScopeSelectionSheet: View {
     let photoLibraryService: PhotoLibraryService
-    let onSelect: (PHFetchResult<PHAsset>) -> Void
+    /// Video page: offer only videos, so the video player never receives a photo.
+    var videoOnly = false
+    /// Reports the chosen fetch result and its display name, then the sheet dismisses itself.
+    let onSelect: (PHFetchResult<PHAsset>, String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selectedScope: ScopeType = .allPhotos
 
@@ -17,17 +20,19 @@ struct ScopeSelectionSheet: View {
         NavigationStack {
             List {
                 Section("媒体类型") {
-                    Button {
-                        selectedScope = .allPhotos
-                        onSelect(photoLibraryService.fetchAllPhotos())
-                        dismiss()
-                    } label: {
-                        Label("所有照片", systemImage: "photo.on.rectangle")
+                    if !videoOnly {
+                        Button {
+                            selectedScope = .allPhotos
+                            onSelect(photoLibraryService.fetchAllPhotos(), "所有照片")
+                            dismiss()
+                        } label: {
+                            Label("所有照片", systemImage: "photo.on.rectangle")
+                        }
                     }
 
                     Button {
                         selectedScope = .allVideos
-                        onSelect(photoLibraryService.fetchAllVideos())
+                        onSelect(photoLibraryService.fetchAllVideos(), "所有视频")
                         dismiss()
                     } label: {
                         Label("所有视频", systemImage: "video")
@@ -39,7 +44,9 @@ struct ScopeSelectionSheet: View {
                         ForEach(photoLibraryService.albums, id: \.localIdentifier) { album in
                             Button {
                                 selectedScope = .album(album.localIdentifier)
-                                onSelect(photoLibraryService.fetchAssets(in: album))
+                                let title = album.localizedTitle ?? "未命名相册"
+                                let mediaType: PHAssetMediaType? = videoOnly ? .video : nil
+                                onSelect(photoLibraryService.fetchAssets(in: album, mediaType: mediaType), title)
                                 dismiss()
                             } label: {
                                 Label(album.localizedTitle ?? "未命名相册", systemImage: "rectangle.stack")

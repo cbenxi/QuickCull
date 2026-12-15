@@ -20,6 +20,11 @@ final class VideoCleanupViewModel {
         isLoaded = true
     }
 
+    /// Caller must confirm first when the session holds marks, because this clears them.
+    func applyScope(_ assets: PHFetchResult<PHAsset>, title: String) {
+        session.applyScope(assets, title: title)
+    }
+
     func handleSwipe(_ direction: SwipeDirection) {
         guard let asset = session.currentAsset else { return }
 
