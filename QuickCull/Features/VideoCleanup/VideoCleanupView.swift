@@ -42,14 +42,26 @@ struct VideoCleanupView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                if session.deleteCount > 0 {
-                    Button {
-                        viewModel?.showDeleteReview = true
-                    } label: {
-                        Label("\(session.deleteCount)", systemImage: "trash")
+                HStack(spacing: 12) {
+                    if let asset = session.currentAsset {
+                        Button {
+                            ShareHelper.share(asset: asset)
+                        } label: {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        .accessibilityLabel("分享")
+                        .accessibilityIdentifier("video.toolbar.share")
                     }
-                    .accessibilityLabel("待删除 \(session.deleteCount) 个")
-                    .accessibilityIdentifier("video.toolbar.deleteReview")
+
+                    if session.deleteCount > 0 {
+                        Button {
+                            viewModel?.showDeleteReview = true
+                        } label: {
+                            Label("\(session.deleteCount)", systemImage: "trash")
+                        }
+                        .accessibilityLabel("待删除 \(session.deleteCount) 个")
+                        .accessibilityIdentifier("video.toolbar.deleteReview")
+                    }
                 }
             }
         }
