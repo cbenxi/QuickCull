@@ -7,6 +7,7 @@ final class VideoCleanupViewModel {
     let photoLibraryService: PhotoLibraryService
     private(set) var isLoaded = false
     var showDeleteReview = false
+    @ObservationIgnored private var libraryObserver: PhotoLibraryObserver?
 
     init(session: CullSession, photoLibraryService: PhotoLibraryService) {
         self.session = session
@@ -18,6 +19,17 @@ final class VideoCleanupViewModel {
         let result = photoLibraryService.fetchAllVideos()
         session.assets = result
         isLoaded = true
+        startObservingLibrary()
+    }
+
+    /// Keeps the session in step with the photo library, so videos deleted elsewhere leave the list.
+    private func startObservingLibrary() {
+        guard libraryObserver == nil else { return }
+        libraryObserver = PhotoLibraryObserver { [weak self] change in
+            Task { @MainActor in
+                self?.session.applyLibraryChange(change)
+            }
+        }
     }
 
     /// Caller must confirm first when the session holds marks, because this clears them.

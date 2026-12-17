@@ -250,4 +250,83 @@ struct CullSessionTests {
         #expect(session.currentIndex == 0)
         #expect(session.canUndo == false)
     }
+
+    // MARK: - Library changes
+
+    @Test func reconcileDropsMarksAndUndoEntriesForPhotosThatAreGone() {
+        let session = makeSession(3)
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.setDecision(.keep, forIdentifier: "asset-1")
+        session.setDecision(.delete, forIdentifier: "asset-2")
+
+        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-1", "asset-2"])
+
+        #expect(session.decision(forIdentifier: "asset-0") == .undecided)
+        #expect(session.decision(forIdentifier: "asset-1") == .keep)
+        #expect(session.decision(forIdentifier: "asset-2") == .delete)
+        #expect(session.undoStack.map(\.assetIdentifier) == ["asset-2"])
+    }
+
+    @Test func reconcileKeepsCurrentPhotoAtItsNewIndexWhenEarlierPhotoIsRemoved() {
+        let session = makeSession(3)
+        session.moveToIndex(2)
+
+        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-1", "asset-2"])
+
+        #expect(session.currentIndex == 1)
+    }
+
+    @Test func reconcileMovesToNextPhotoWhenCurrentPhotoIsRemoved() {
+        let session = makeSession(4)
+        session.moveToIndex(1)
+        let current = ["asset-0", "asset-2", "asset-3"]
+
+        session.reconcile(previous: ["asset-0", "asset-1", "asset-2", "asset-3"], current: current)
+
+        #expect(session.currentIndex == 1)
+        #expect(current[session.currentIndex] == "asset-2")
+    }
+
+    @Test func reconcileMovesToPreviousPhotoWhenLastCurrentPhotoIsRemoved() {
+        let session = makeSession(3)
+        session.moveToIndex(2)
+
+        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-0", "asset-1"])
+
+        #expect(session.currentIndex == 1)
+    }
+
+    @Test func reconcileKeepsCurrentPhotoWhenNewPhotoIsInsertedBeforeIt() {
+        let session = makeSession(2)
+        session.moveToIndex(1)
+
+        session.reconcile(previous: ["asset-0", "asset-1"], current: ["new", "asset-0", "asset-1"])
+
+        #expect(session.currentIndex == 2)
+    }
+
+    @Test func reconcileMovesUndoEntryWithItsPhotoSoUndoStillRestoresIt() {
+        let session = makeSession(3)
+        session.moveToIndex(2)
+        session.setDecision(.delete, forIdentifier: "asset-2")
+
+        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-2"])
+
+        #expect(session.undoStack.first?.index == 0)
+        _ = session.undo()
+        #expect(session.decision(forIdentifier: "asset-2") == .undecided)
+        #expect(session.currentIndex == 0)
+    }
+
+    @Test func reconcileWithNoPhotosLeftClearsMarksAndUndo() {
+        let session = makeSession(2)
+        session.moveToIndex(1)
+        session.setDecision(.delete, forIdentifier: "asset-1")
+
+        session.reconcile(previous: ["asset-0", "asset-1"], current: [])
+
+        #expect(session.currentIndex == 0)
+        #expect(session.decisions.isEmpty)
+        #expect(session.canUndo == false)
+    }
 }

@@ -149,6 +149,66 @@ final class CullSession {
         undoStack.removeAll { identifiers.contains($0.assetIdentifier) }
     }
 
+    /// Applies a PhotoKit change to the fetch result this session shows. Does nothing when the change
+    /// does not affect that fetch result.
+    func applyLibraryChange(_ change: PHChange) {
+        guard let assets, let details = change.changeDetails(for: assets) else { return }
+        replaceAssets(with: details.fetchResultAfterChanges)
+    }
+
+    /// Updates marks, undo history and the current position after the photo library changed.
+    /// `previous` and `current` are the identifier order before and after the change.
+    /// Photos that no longer exist lose their marks and undo entries. Each undo entry and the current
+    /// position follow the photo they point to. If the current photo is gone, the session moves to the
+    /// next surviving photo, or to the previous one when none follows.
+    func reconcile(previous: [String], current: [String]) {
+        var newIndexByIdentifier: [String: Int] = [:]
+        for (index, identifier) in current.enumerated() {
+            newIndexByIdentifier[identifier] = index
+        }
+
+        decisions = decisions.filter { newIndexByIdentifier[$0.key] != nil }
+        undoStack = undoStack.compactMap { action in
+            guard let newIndex = newIndexByIdentifier[action.assetIdentifier] else { return nil }
+            return CullAction(
+                assetIdentifier: action.assetIdentifier,
+                previousDecision: action.previousDecision,
+                newDecision: action.newDecision,
+                index: newIndex
+            )
+        }
+
+        let start = min(currentIndex, previous.count)
+        if let newIndex = Self.firstSurvivor(in: previous[start...], lookup: newIndexByIdentifier) {
+            currentIndex = newIndex
+        } else if let newIndex = Self.firstSurvivor(in: previous[..<start].reversed(), lookup: newIndexByIdentifier) {
+            currentIndex = newIndex
+        } else {
+            currentIndex = 0
+        }
+    }
+
+    /// Swaps in the fetch result after a library change, then reconciles the session with it.
+    func replaceAssets(with newAssets: PHFetchResult<PHAsset>) {
+        let previous = allIdentifiers
+        assets = newAssets
+        reconcile(previous: previous, current: allIdentifiers)
+    }
+
+    private var allIdentifiers: [String] {
+        (0..<totalCount).compactMap { identifier(at: $0) }
+    }
+
+    private static func firstSurvivor<S: Sequence>(
+        in identifiers: S,
+        lookup: [String: Int]
+    ) -> Int? where S.Element == String {
+        for identifier in identifiers {
+            if let index = lookup[identifier] { return index }
+        }
+        return nil
+    }
+
     func reset() {
         decisions.removeAll()
         undoStack.removeAll()

@@ -7,6 +7,7 @@ final class PhotoCleanupViewModel {
     let photoLibraryService: PhotoLibraryService
     private(set) var isLoaded = false
     var showDeleteReview = false
+    @ObservationIgnored private var libraryObserver: PhotoLibraryObserver?
 
     init(session: CullSession, photoLibraryService: PhotoLibraryService) {
         self.session = session
@@ -18,7 +19,20 @@ final class PhotoCleanupViewModel {
         let result = photoLibraryService.fetchAllPhotos()
         session.assets = result
         isLoaded = true
+        startObservingLibrary()
         updateCacheWindow()
+    }
+
+    /// Keeps the session in step with the photo library, so photos deleted elsewhere leave the list.
+    private func startObservingLibrary() {
+        guard libraryObserver == nil else { return }
+        libraryObserver = PhotoLibraryObserver { [weak self] change in
+            Task { @MainActor in
+                guard let self else { return }
+                self.session.applyLibraryChange(change)
+                self.updateCacheWindow()
+            }
+        }
     }
 
     /// Caller must confirm first when the session holds marks, because this clears them.
