@@ -9,6 +9,7 @@ struct VideoCleanupView: View {
     @State private var isFullscreen = false
     @State private var isPlaying = true
     @State private var showScopeSelection = false
+    @State private var shareErrorMessage: String?
 
     var body: some View {
         ZStack {
@@ -45,7 +46,9 @@ struct VideoCleanupView: View {
                 HStack(spacing: 12) {
                     if let asset = session.currentAsset {
                         Button {
-                            ShareHelper.share(asset: asset)
+                            ShareHelper.share(asset: asset) { message in
+                                shareErrorMessage = message
+                            }
                         } label: {
                             Image(systemName: "square.and.arrow.up")
                         }
@@ -80,6 +83,14 @@ struct VideoCleanupView: View {
             viewModel?.applyScope(assets, title: title)
         }
         .supportedOrientations(.all)
+        .alert("无法分享", isPresented: Binding(
+            get: { shareErrorMessage != nil },
+            set: { if !$0 { shareErrorMessage = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(shareErrorMessage ?? "")
+        }
         .task {
             let vm = VideoCleanupViewModel(
                 session: session,

@@ -13,6 +13,7 @@ struct PhotoCleanupView: View {
     @State private var swipeHintIcon: String = ""
     @State private var showScopeSelection = false
     @State private var showSettings = false
+    @State private var shareErrorMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -64,7 +65,9 @@ struct PhotoCleanupView: View {
                     HStack(spacing: 12) {
                         if let asset = session.currentAsset {
                             Button {
-                                ShareHelper.share(asset: asset)
+                                ShareHelper.share(asset: asset) { message in
+                                    shareErrorMessage = message
+                                }
                             } label: {
                                 Image(systemName: "square.and.arrow.up")
                             }
@@ -100,6 +103,14 @@ struct PhotoCleanupView: View {
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView(permissionManager: permissionManager)
+            }
+            .alert("无法分享", isPresented: Binding(
+                get: { shareErrorMessage != nil },
+                set: { if !$0 { shareErrorMessage = nil } }
+            )) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(shareErrorMessage ?? "")
             }
         }
         .scopeSwitch(
