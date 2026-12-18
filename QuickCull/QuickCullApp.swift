@@ -10,6 +10,7 @@ import Photos
 
 @main
 struct QuickCullApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var permissionManager = PhotoPermissionManager()
     @State private var photoLibraryService = PhotoLibraryService()
     @State private var session = CullSession()

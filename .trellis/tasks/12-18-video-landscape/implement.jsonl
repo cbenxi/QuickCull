@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "替换旧 OrientationManager 前确认没有其他调用方，避免重复定义"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "方向掩码跨 ContentView、OrientationManager、AppDelegate、UIKit 四层传递"}

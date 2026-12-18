@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "检查旧方向代码是否删干净、是否有重复定义"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "检查方向掩码的数据流是否完整（写入、读取、通知系统）"}

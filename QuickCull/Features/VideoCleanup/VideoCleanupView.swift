@@ -5,6 +5,7 @@ struct VideoCleanupView: View {
     let session: CullSession
     let photoLibraryService: PhotoLibraryService
     let tagStore: TagStore
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var viewModel: VideoCleanupViewModel?
     @State private var isFullscreen = false
     @State private var isPlaying = true
@@ -26,9 +27,10 @@ struct VideoCleanupView: View {
                 }
             }
         }
-        .toolbar(isFullscreen ? .hidden : .automatic, for: .navigationBar)
-        .navigationTitle(isFullscreen ? "" : "视频清理")
+        .toolbar(chrome.showsNavigationBar ? .automatic : .hidden, for: .navigationBar)
+        .navigationTitle(chrome.showsNavigationBar ? "视频清理" : "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(chrome.showsTabBar ? .automatic : .hidden, for: .tabBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -82,7 +84,6 @@ struct VideoCleanupView: View {
         ) { assets, title in
             viewModel?.applyScope(assets, title: title)
         }
-        .supportedOrientations(.all)
         .alert("无法分享", isPresented: Binding(
             get: { shareErrorMessage != nil },
             set: { if !$0 { shareErrorMessage = nil } }
@@ -101,10 +102,18 @@ struct VideoCleanupView: View {
         }
     }
 
+    private var chrome: VideoChrome {
+        VideoChrome.resolve(
+            isFullscreen: isFullscreen,
+            isCompactHeight: verticalSizeClass == .compact,
+            hasVideos: viewModel?.isLoaded == true && session.totalCount > 0
+        )
+    }
+
     @ViewBuilder
     private func videoContent(vm: VideoCleanupViewModel) -> some View {
         VStack(spacing: 0) {
-            if !isFullscreen {
+            if chrome.showsProgressAndBottomBar {
                 progressBar
             }
 
@@ -126,7 +135,7 @@ struct VideoCleanupView: View {
                     }
             }
 
-            if !isFullscreen {
+            if chrome.showsProgressAndBottomBar {
                 CullBottomBar(
                     identifier: session.currentIdentifier,
                     tagStore: tagStore,
@@ -199,31 +208,4 @@ struct VideoCleanupView: View {
                 .foregroundStyle(.gray)
         }
     }
-}
-
-// Orientation support modifier
-struct SupportedOrientationsModifier: ViewModifier {
-    let orientations: UIInterfaceOrientationMask
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear {
-                OrientationManager.shared.supportedOrientations = orientations
-            }
-            .onDisappear {
-                OrientationManager.shared.supportedOrientations = .portrait
-            }
-    }
-}
-
-extension View {
-    func supportedOrientations(_ orientations: UIInterfaceOrientationMask) -> some View {
-        modifier(SupportedOrientationsModifier(orientations: orientations))
-    }
-}
-
-@Observable
-final class OrientationManager {
-    static let shared = OrientationManager()
-    var supportedOrientations: UIInterfaceOrientationMask = .portrait
 }

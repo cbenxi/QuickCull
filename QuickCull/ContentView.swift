@@ -46,8 +46,15 @@ struct ContentView: View {
                 PermissionView(permissionManager: permissionManager)
             }
         }
+        .onChange(of: orientationMask, initial: true) { _, mask in
+            OrientationManager.shared.update(to: mask)
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             permissionManager.checkCurrentStatus()
         }
+    }
+
+    private var orientationMask: UIInterfaceOrientationMask {
+        OrientationManager.mask(hasAccess: permissionManager.hasAccess, isVideoTab: selectedTab == .videos)
     }
 }
