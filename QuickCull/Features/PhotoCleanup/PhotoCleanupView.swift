@@ -123,7 +123,8 @@ struct PhotoCleanupView: View {
         .task {
             let vm = PhotoCleanupViewModel(
                 session: session,
-                photoLibraryService: photoLibraryService
+                photoLibraryService: photoLibraryService,
+                tagStore: tagStore
             )
             self.viewModel = vm
             vm.loadPhotos()

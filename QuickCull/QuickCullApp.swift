@@ -14,7 +14,12 @@ struct QuickCullApp: App {
     @State private var permissionManager = PhotoPermissionManager()
     @State private var photoLibraryService = PhotoLibraryService()
     @State private var session = CullSession()
-    @State private var tagStore = TagStore()
+    @State private var tagStore = TagStore(
+        userDefaults: ProcessInfo.processInfo.arguments.contains(QuickCullApp.inMemoryTagsArgument) ? nil : .standard
+    )
+
+    /// Launch argument used by UI tests so each launch starts with no saved tags.
+    static let inMemoryTagsArgument = "-UITestInMemoryTags"
 
     var body: some Scene {
         WindowGroup {

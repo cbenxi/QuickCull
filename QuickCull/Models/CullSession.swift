@@ -151,9 +151,27 @@ final class CullSession {
 
     /// Applies a PhotoKit change to the fetch result this session shows. Does nothing when the change
     /// does not affect that fetch result.
-    func applyLibraryChange(_ change: PHChange) {
-        guard let assets, let details = change.changeDetails(for: assets) else { return }
+    /// - Returns: Identifiers that left the fetch result and no longer exist anywhere in the photo
+    ///   library, in library order. A photo that only left an album or smart album scope is not
+    ///   included. Empty when the change does not affect this session's fetch result.
+    @discardableResult
+    func applyLibraryChange(_ change: PHChange) -> [String] {
+        guard let assets, let details = change.changeDetails(for: assets) else { return [] }
+        let previous = allIdentifiers
         replaceAssets(with: details.fetchResultAfterChanges)
+        let current = Set(allIdentifiers)
+        let gone = previous.filter { !current.contains($0) }
+        guard !gone.isEmpty else { return [] }
+
+        let options = PHFetchOptions()
+        options.includeHiddenAssets = true
+        options.includeAllBurstAssets = true
+        let stillInLibrary = PHAsset.fetchAssets(withLocalIdentifiers: gone, options: options)
+        var surviving = Set<String>()
+        for index in 0..<stillInLibrary.count {
+            surviving.insert(stillInLibrary.object(at: index).localIdentifier)
+        }
+        return gone.filter { !surviving.contains($0) }
     }
 
     /// Updates marks, undo history and the current position after the photo library changed.

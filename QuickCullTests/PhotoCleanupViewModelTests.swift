@@ -7,7 +7,11 @@ struct PhotoCleanupViewModelTests {
 
     private func makeViewModel(_ count: Int = 3) -> PhotoCleanupViewModel {
         let session = CullSession(fixedIdentifiers: (0..<count).map { "asset-\($0)" })
-        return PhotoCleanupViewModel(session: session, photoLibraryService: PhotoLibraryService())
+        return PhotoCleanupViewModel(
+            session: session,
+            photoLibraryService: PhotoLibraryService(),
+            tagStore: TagStore(userDefaults: nil)
+        )
     }
 
     @Test func swipeLeftMarksCurrentPhotoForDeletion() {

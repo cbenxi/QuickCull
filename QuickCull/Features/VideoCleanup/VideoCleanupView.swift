@@ -95,7 +95,8 @@ struct VideoCleanupView: View {
         .task {
             let vm = VideoCleanupViewModel(
                 session: session,
-                photoLibraryService: photoLibraryService
+                photoLibraryService: photoLibraryService,
+                tagStore: tagStore
             )
             self.viewModel = vm
             vm.loadVideos()

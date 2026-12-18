@@ -8,9 +8,12 @@ extension XCTestCase {
     static var startupTimeout: TimeInterval { 30 }
 
     /// Launches the app and answers the launch-time photo permission alert when one appears.
+    /// Tags are kept in memory only, so tags saved by one test never leak into the next.
     @discardableResult
     func launchQuickCull() -> XCUIApplication {
         let app = XCUIApplication()
+        // Must match QuickCullApp.inMemoryTagsArgument; the UI test target cannot import the app.
+        app.launchArguments += ["-UITestInMemoryTags"]
         app.launch()
         grantPhotoAccessIfPrompted(app)
         return app

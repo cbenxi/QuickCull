@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "改 TagStore 持久化前检查是否已有可复用的本地存储或缓存代码"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "标签数据从 TagStore 到本地存储、到库变化清理，跨存储与 UI 层，检查数据流"}

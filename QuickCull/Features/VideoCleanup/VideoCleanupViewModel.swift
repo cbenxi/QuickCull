@@ -5,13 +5,15 @@ import SwiftUI
 final class VideoCleanupViewModel {
     let session: CullSession
     let photoLibraryService: PhotoLibraryService
+    let tagStore: TagStore
     private(set) var isLoaded = false
     var showDeleteReview = false
     @ObservationIgnored private var libraryObserver: PhotoLibraryObserver?
 
-    init(session: CullSession, photoLibraryService: PhotoLibraryService) {
+    init(session: CullSession, photoLibraryService: PhotoLibraryService, tagStore: TagStore) {
         self.session = session
         self.photoLibraryService = photoLibraryService
+        self.tagStore = tagStore
     }
 
     func loadVideos() {
@@ -27,7 +29,9 @@ final class VideoCleanupViewModel {
         guard libraryObserver == nil else { return }
         libraryObserver = PhotoLibraryObserver { [weak self] change in
             Task { @MainActor in
-                self?.session.applyLibraryChange(change)
+                guard let self else { return }
+                let removed = self.session.applyLibraryChange(change)
+                self.tagStore.removeTags(forIdentifiers: removed)
             }
         }
     }
