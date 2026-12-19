@@ -8,18 +8,34 @@ final class PhotoCleanupViewModel {
     let tagStore: TagStore
     private(set) var isLoaded = false
     var showDeleteReview = false
+    @ObservationIgnored private let progressStore: CullProgressStoring?
     @ObservationIgnored private var libraryObserver: PhotoLibraryObserver?
 
-    init(session: CullSession, photoLibraryService: PhotoLibraryService, tagStore: TagStore) {
+    init(
+        session: CullSession,
+        photoLibraryService: PhotoLibraryService,
+        tagStore: TagStore,
+        progressStore: CullProgressStoring? = nil
+    ) {
         self.session = session
         self.photoLibraryService = photoLibraryService
         self.tagStore = tagStore
+        self.progressStore = progressStore
     }
 
+    /// Rebuilds the scope saved by the previous run and restores its marks, reconciling them with
+    /// the photo library first: photos deleted while the app was closed lose their marks.
     func loadPhotos() {
         guard !isLoaded else { return }
-        let result = photoLibraryService.fetchAllPhotos()
-        session.assets = result
+        let restorer = CullProgressRestorer(photoLibraryService: photoLibraryService)
+        let outcome = restorer.restore(progressStore?.load()?[.photos], kind: .photos)
+        session.adoptRestored(
+            assets: outcome.assets,
+            scope: outcome.scope,
+            sortOrder: outcome.sortOrder,
+            marks: outcome.marks,
+            positionAnchors: outcome.positionAnchors
+        )
         isLoaded = true
         startObservingLibrary()
         updateCacheWindow()
@@ -39,8 +55,11 @@ final class PhotoCleanupViewModel {
     }
 
     /// Caller must confirm first when the session holds marks, because this clears them.
-    func applyScope(_ assets: PHFetchResult<PHAsset>, title: String) {
-        session.applyScope(assets, title: title)
+    ///
+    /// The scope sheet fetches with the default sort order, so that is what gets recorded. When the
+    /// sort switch arrives (PRD section 16.2), the chosen order travels with the fetch result here.
+    func applyScope(_ assets: PHFetchResult<PHAsset>, scope: CullScope) {
+        session.applyScope(assets, scope: scope, sortOrder: .default)
         updateCacheWindow()
     }
 

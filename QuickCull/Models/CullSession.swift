@@ -5,15 +5,38 @@ final class CullSession {
     private(set) var decisions: [String: CullDecision] = [:]
     private(set) var undoStack: [CullAction] = []
     private(set) var currentIndex: Int = 0
-    var assets: PHFetchResult<PHAsset>?
+    /// The photos this session shows. Assigned only through `applyScope`, `adoptRestored` and
+    /// `replaceAssets`, each of which keeps the marks, the position and the saved record in step.
+    private(set) var assets: PHFetchResult<PHAsset>?
+    /// The chosen clean-up scope. nil until the page has loaded.
+    private(set) var scope: CullScope?
+    private(set) var sortOrder: CullSortOrder = .default
+
     /// Name of the chosen clean-up scope. nil means the default scope for the page (all photos or all videos).
-    var scopeTitle: String?
+    var scopeTitle: String? { scope?.title }
 
     /// Ordering used when the session runs without a fetch result, such as in tests and previews.
     private let fixedIdentifiers: [String]?
 
-    init(fixedIdentifiers: [String]? = nil) {
+    /// Which page this session belongs to. Decides which record in the progress file it owns.
+    @ObservationIgnored private let sessionKind: CullSessionKind
+    /// Where progress is saved. nil means this session does not persist, as in tests and previews.
+    @ObservationIgnored private let progressStore: CullProgressStoring?
+    /// Saved marks that this run pruned from `decisions` without being able to trust the pruning,
+    /// under limited photo access. They are written back out unchanged so narrowing the selection
+    /// never destroys them. Empty whenever the list is complete.
+    @ObservationIgnored private var withheldMarks: [String: String] = [:]
+    /// True while a save is already queued for the end of this run loop turn.
+    @ObservationIgnored private var isSavePending = false
+
+    init(
+        fixedIdentifiers: [String]? = nil,
+        kind: CullSessionKind = .photos,
+        progressStore: CullProgressStoring? = nil
+    ) {
         self.fixedIdentifiers = fixedIdentifiers
+        self.sessionKind = kind
+        self.progressStore = progressStore
     }
 
     var totalCount: Int {
@@ -92,6 +115,7 @@ final class CullSession {
             if previous != decision {
                 undoStack.removeAll { $0.assetIdentifier == identifier }
             }
+            saveProgress()
             return
         }
 
@@ -101,6 +125,7 @@ final class CullSession {
             newDecision: decision,
             index: currentIndex
         ))
+        saveProgress()
     }
 
     func setDecision(_ decision: CullDecision, for asset: PHAsset) {
@@ -111,12 +136,14 @@ final class CullSession {
         guard let action = undoStack.popLast() else { return nil }
         decisions[action.assetIdentifier] = action.previousDecision
         currentIndex = action.index
+        saveProgress()
         return action
     }
 
     func moveToIndex(_ index: Int) {
         guard index >= 0, index < totalCount else { return }
         currentIndex = index
+        saveProgress()
     }
 
     func advanceToNextUndecided() {
@@ -128,6 +155,7 @@ final class CullSession {
             guard let id = identifier(at: idx) else { continue }
             if (decisions[id] ?? .undecided) == .undecided {
                 currentIndex = idx
+                saveProgress()
                 return
             }
         }
@@ -147,6 +175,7 @@ final class CullSession {
             decisions.removeValue(forKey: id)
         }
         undoStack.removeAll { identifiers.contains($0.assetIdentifier) }
+        saveProgress()
     }
 
     /// Applies a PhotoKit change to the fetch result this session shows. Does nothing when the change
@@ -204,6 +233,7 @@ final class CullSession {
         } else {
             currentIndex = 0
         }
+        saveProgress()
     }
 
     /// Swaps in the fetch result after a library change, then reconciles the session with it.
@@ -231,13 +261,218 @@ final class CullSession {
         decisions.removeAll()
         undoStack.removeAll()
         currentIndex = 0
+        saveProgress()
     }
 
     /// Switches to a new clean-up scope. This clears every mark and the undo history,
     /// so the UI must confirm with the user first whenever marks exist.
-    func applyScope(_ assets: PHFetchResult<PHAsset>, title: String) {
+    ///
+    /// - Parameter assets: The new fetch result. nil leaves the current list in place, which is how
+    ///   a session backed by `fixedIdentifiers` adopts a scope in tests and previews.
+    func applyScope(
+        _ assets: PHFetchResult<PHAsset>?,
+        scope: CullScope,
+        sortOrder: CullSortOrder = .default
+    ) {
         reset()
-        self.assets = assets
-        scopeTitle = title
+        if let assets { self.assets = assets }
+        self.scope = scope
+        self.sortOrder = sortOrder
+        saveProgress()
+    }
+
+    // MARK: - Position anchors
+
+    /// Identifiers that pin the current position, in the order a restore should try them: the
+    /// current photo, then the photos just after it, then the ones just before it, and finally a
+    /// few progressively more distant ones from earlier in the list.
+    ///
+    /// A position is stored as identifiers rather than as an index because the list order can
+    /// change while nothing is watching — a cold start, or a sort-order switch — and an index would
+    /// then point at a different photo. The distant anchors matter when the user deletes a whole
+    /// stretch of photos in the system Photos app: without them, losing every nearby photo would
+    /// send someone who had reached photo 800 back to the beginning.
+    ///
+    /// - Parameters:
+    ///   - limit: How many immediate neighbours to record on each side.
+    ///   - distantLimit: How many progressively more distant anchors to record, at doubling
+    ///     distances before the current position.
+    func positionAnchors(limit: Int = 10, distantLimit: Int = 6) -> [String] {
+        // `limit > 0` is required, not cosmetic: the neighbour loops below use `1...limit`, which
+        // traps at runtime on an empty range.
+        guard totalCount > 0, limit > 0 else { return [] }
+
+        var anchors: [String] = []
+        var seen = Set<String>()
+
+        func append(_ index: Int) {
+            guard let identifier = identifier(at: index), seen.insert(identifier).inserted else { return }
+            anchors.append(identifier)
+        }
+
+        append(currentIndex)
+        for offset in 1...limit { append(currentIndex + offset) }
+        for offset in 1...limit { append(currentIndex - offset) }
+
+        // Doubling distances backwards: 2x, 4x, 8x... the neighbour window. Each one is a coarser
+        // fallback, so the position lands as close to where the user left off as still exists.
+        var distance = limit * 2
+        for _ in 0..<max(0, distantLimit) {
+            guard currentIndex - distance >= 0 else { break }
+            append(currentIndex - distance)
+            distance *= 2
+        }
+        // The very first photo is the last resort before giving up and starting over.
+        append(0)
+
+        return anchors
+    }
+
+    /// Moves to the first identifier that is still in the list, falling back to the first photo.
+    ///
+    /// Shared by the cold-start restore and, later, by the sort-order switch: both replace the
+    /// fetch result and then need the position to follow the photo it pointed at.
+    func moveToFirstSurviving(of anchors: [String]) {
+        var indexByIdentifier: [String: Int] = [:]
+        for (index, identifier) in allIdentifiers.enumerated() {
+            indexByIdentifier[identifier] = index
+        }
+        currentIndex = Self.firstSurvivor(in: anchors, lookup: indexByIdentifier) ?? 0
+    }
+
+    // MARK: - Persistence
+
+    /// Whether a fetch currently lists the whole photo library.
+    ///
+    /// Under `.limited` authorization every fetch returns only the photos the user picked, so a
+    /// mark whose photo is outside that selection must not be read as "this photo was deleted".
+    static func libraryListingIsComplete() -> Bool {
+        PHPhotoLibrary.authorizationStatus(for: .readWrite) != .limited
+    }
+
+    /// Restores saved marks and position, keeping only photos that are still in the current scope.
+    ///
+    /// This is the cold-start counterpart to `reconcile(previous:current:)`. That one handles a
+    /// library change while the app runs, where the order before and after the change are both
+    /// known and undo entries have to follow their photos. Here there is no "order before": the
+    /// saved identifiers are checked against the list as it is now, and the undo history stays
+    /// empty — undoing an action from a previous launch is confusing, and a saved `CullAction`
+    /// holds an index the library order may no longer match (PRD R3).
+    ///
+    /// - Returns: true when at least one mark survived.
+    @discardableResult
+    func restore(marks: [String: String], positionAnchors anchors: [String]) -> Bool {
+        let present = Set(allIdentifiers)
+        var restored: [String: CullDecision] = [:]
+
+        for (identifier, raw) in marks {
+            // Reconcile against the library. This also drops a photo that still exists but has
+            // left the current scope, whose mark belongs to a list this session no longer shows.
+            guard present.contains(identifier) else { continue }
+            // Skip a value this build does not know rather than failing the whole restore.
+            guard let decision = CullDecision(storageValue: raw) else { continue }
+            restored[identifier] = decision
+        }
+
+        decisions = restored
+        undoStack.removeAll()
+        moveToFirstSurviving(of: anchors)
+        return !restored.isEmpty
+    }
+
+    /// Takes on a rebuilt scope and its saved progress.
+    ///
+    /// The reconciled result is normally written straight back, so marks for photos that are gone
+    /// do not linger in the file (PRD R16). That write is skipped when the current list cannot be
+    /// trusted to represent the whole library, because pruning against an incomplete list would
+    /// discard marks for photos that still exist — and the write-back would make that permanent:
+    ///
+    /// - `prunesSavedMarks` is false under limited photo access, where a fetch only ever returns
+    ///   the photos the user has selected. Narrowing that selection must not destroy the marks
+    ///   outside it; widening it again brings them back.
+    /// - An empty list with marks to restore means the fetch returned nothing — no photo access
+    ///   yet, or a library still loading — rather than a library whose every photo was deleted.
+    ///
+    /// In both cases the marks stay in the file, and the next launch with a complete list restores
+    /// and reconciles them properly.
+    ///
+    /// - Parameters:
+    ///   - assets: The rebuilt fetch result. nil leaves the current list in place, which is how a
+    ///     session backed by `fixedIdentifiers` adopts a scope in tests and previews.
+    ///   - prunesSavedMarks: Whether the current list is complete enough to prune the saved marks
+    ///     against. Defaults to false under limited photo access.
+    func adoptRestored(
+        assets: PHFetchResult<PHAsset>?,
+        scope: CullScope,
+        sortOrder: CullSortOrder,
+        marks: [String: String],
+        positionAnchors anchors: [String],
+        prunesSavedMarks: Bool = CullSession.libraryListingIsComplete()
+    ) {
+        if let assets { self.assets = assets }
+        self.scope = scope
+        self.sortOrder = sortOrder
+        restore(marks: marks, positionAnchors: anchors)
+
+        let listIsEmptyButMarksExist = totalCount == 0 && !marks.isEmpty
+        guard prunesSavedMarks, !listIsEmptyButMarksExist else {
+            // Hold on to everything that was pruned, so later writes in this run carry it back out
+            // instead of silently dropping it.
+            withheldMarks = marks.filter { decisions[$0.key] == nil }
+            return
+        }
+        withheldMarks = [:]
+        // Written directly rather than queued: the reconciled result should not depend on the
+        // next run loop turn arriving.
+        writeProgress()
+    }
+
+    /// Queues a write for the end of this run loop turn, so a burst of swipes writes once.
+    ///
+    /// The write is not deferred any further than that: iOS can kill the process without running
+    /// a background callback, so progress must not wait for the app to enter the background.
+    private func saveProgress() {
+        guard progressStore != nil, !isSavePending else { return }
+        isSavePending = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.isSavePending = false
+            self.writeProgress()
+        }
+    }
+
+    /// Writes any queued progress immediately.
+    ///
+    /// `saveProgress()` merges a burst of swipes into one write at the end of the run loop turn.
+    /// That leaves a short window where the newest mark is not on disk yet, so the app also flushes
+    /// when it leaves the foreground. This is a second line of defence, not the main one: iOS can
+    /// kill the process without running any lifecycle callback, which is why writes are not
+    /// deferred to backgrounding in the first place.
+    func flushPendingProgress() {
+        guard isSavePending else { return }
+        isSavePending = false
+        writeProgress()
+    }
+
+    private func writeProgress() {
+        // No scope yet means the page has not finished loading. Writing now would replace a usable
+        // record with an empty one.
+        guard let progressStore, let scope else { return }
+
+        // Marks withheld under limited access ride along unchanged, so this run never erases a
+        // mark for a photo it was simply not allowed to see.
+        var marks = withheldMarks
+        for (identifier, decision) in decisions {
+            marks[identifier] = decision.storageValue
+        }
+
+        var file = progressStore.load() ?? CullProgressFile()
+        file[sessionKind] = CullProgressRecord(
+            scope: scope,
+            sortOrder: sortOrder,
+            positionAnchors: positionAnchors(),
+            marks: marks
+        )
+        progressStore.save(file)
     }
 }

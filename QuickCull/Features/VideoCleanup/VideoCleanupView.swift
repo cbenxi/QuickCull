@@ -5,6 +5,7 @@ struct VideoCleanupView: View {
     let session: CullSession
     let photoLibraryService: PhotoLibraryService
     let tagStore: TagStore
+    let progressStore: CullProgressStoring?
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var viewModel: VideoCleanupViewModel?
     @State private var isFullscreen = false
@@ -82,8 +83,8 @@ struct VideoCleanupView: View {
             session: session,
             photoLibraryService: photoLibraryService,
             videoOnly: true
-        ) { assets, title in
-            viewModel?.applyScope(assets, title: title)
+        ) { assets, scope in
+            viewModel?.applyScope(assets, scope: scope)
         }
         .alert("无法分享", isPresented: Binding(
             get: { shareErrorMessage != nil },
@@ -97,7 +98,8 @@ struct VideoCleanupView: View {
             let vm = VideoCleanupViewModel(
                 session: session,
                 photoLibraryService: photoLibraryService,
-                tagStore: tagStore
+                tagStore: tagStore,
+                progressStore: progressStore
             )
             self.viewModel = vm
             vm.loadVideos()

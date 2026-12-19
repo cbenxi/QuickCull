@@ -60,16 +60,22 @@ struct ScopeSwitchTests {
         session.setDecision(.delete, forIdentifier: "asset-0")
         session.setDecision(.keep, forIdentifier: "asset-1")
 
-        session.applyScope(PHAsset.fetchAssets(with: .image, options: nil), title: "测试相册")
+        session.applyScope(
+            PHAsset.fetchAssets(with: .image, options: nil),
+            scope: .album(identifier: "album-1", title: "测试相册")
+        )
 
         #expect(session.decisions.isEmpty)
         #expect(session.canUndo == false)
         #expect(session.currentIndex == 0)
         #expect(session.scopeTitle == "测试相册")
+        #expect(session.scope?.kind == .album)
+        #expect(session.scope?.albumIdentifier == "album-1")
     }
 
     @Test func scopeTitleIsNilUntilAScopeIsApplied() {
         let session = makeSession()
         #expect(session.scopeTitle == nil)
+        #expect(session.scope == nil)
     }
 }

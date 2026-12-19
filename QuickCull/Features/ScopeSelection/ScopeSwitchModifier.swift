@@ -8,7 +8,7 @@ extension View {
         session: CullSession,
         photoLibraryService: PhotoLibraryService,
         videoOnly: Bool = false,
-        onApply: @escaping (PHFetchResult<PHAsset>, String) -> Void
+        onApply: @escaping (PHFetchResult<PHAsset>, CullScope) -> Void
     ) -> some View {
         modifier(ScopeSwitchModifier(
             isPresented: isPresented,
@@ -29,14 +29,14 @@ private struct ScopeSwitchModifier: ViewModifier {
     let session: CullSession
     let photoLibraryService: PhotoLibraryService
     let videoOnly: Bool
-    let onApply: (PHFetchResult<PHAsset>, String) -> Void
+    let onApply: (PHFetchResult<PHAsset>, CullScope) -> Void
 
     @State private var pendingScope: PendingScope?
     @State private var showConfirmation = false
 
     private struct PendingScope {
         let assets: PHFetchResult<PHAsset>
-        let title: String
+        let scope: CullScope
     }
 
     func body(content: Content) -> some View {
@@ -45,8 +45,8 @@ private struct ScopeSwitchModifier: ViewModifier {
                 ScopeSelectionSheet(
                     photoLibraryService: photoLibraryService,
                     videoOnly: videoOnly
-                ) { assets, title in
-                    pendingScope = PendingScope(assets: assets, title: title)
+                ) { assets, scope in
+                    pendingScope = PendingScope(assets: assets, scope: scope)
                 }
             }
             .alert(ScopeSwitchPolicy.confirmationMessage(session), isPresented: $showConfirmation) {
@@ -71,6 +71,6 @@ private struct ScopeSwitchModifier: ViewModifier {
     private func applyPendingScope() {
         guard let pending = pendingScope else { return }
         pendingScope = nil
-        onApply(pending.assets, pending.title)
+        onApply(pending.assets, pending.scope)
     }
 }

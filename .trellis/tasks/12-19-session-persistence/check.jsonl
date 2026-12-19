@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "检查持久化数据流是否完整：每个状态变化点都保存、恢复路径无遗漏、CullScope 的改动所有调用点都更新"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "检查 restore 与 reconcile 是否出现重复逻辑，定位方法是否真的可被排序切换复用"}

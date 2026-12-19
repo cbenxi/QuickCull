@@ -6,6 +6,7 @@ struct PhotoCleanupView: View {
     let photoLibraryService: PhotoLibraryService
     let permissionManager: PhotoPermissionManager
     let tagStore: TagStore
+    let progressStore: CullProgressStoring?
     @State private var viewModel: PhotoCleanupViewModel?
     @State private var isFullscreen = false
     @State private var showSwipeHint = false
@@ -118,14 +119,15 @@ struct PhotoCleanupView: View {
             isPresented: $showScopeSelection,
             session: session,
             photoLibraryService: photoLibraryService
-        ) { assets, title in
-            viewModel?.applyScope(assets, title: title)
+        ) { assets, scope in
+            viewModel?.applyScope(assets, scope: scope)
         }
         .task {
             let vm = PhotoCleanupViewModel(
                 session: session,
                 photoLibraryService: photoLibraryService,
-                tagStore: tagStore
+                tagStore: tagStore,
+                progressStore: progressStore
             )
             self.viewModel = vm
             vm.loadPhotos()
