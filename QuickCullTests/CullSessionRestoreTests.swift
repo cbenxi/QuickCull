@@ -321,6 +321,153 @@ struct CullSessionRestoreTests {
         #expect(session.canUndo == false)
     }
 
+    // MARK: - Marks are not pruned against an incomplete list
+
+    /// Under limited photo access a fetch only returns the photos the user selected. Narrowing
+    /// that selection must not be read as "those photos were deleted", and above all must not be
+    /// written back: widening the selection again has to bring the marks back.
+    @Test func limitedAccessKeepsMarksForPhotosOutsideTheSelection() throws {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(2, store: store)
+
+        session.adoptRestored(
+            assets: nil,
+            scope: .allPhotos(),
+            sortOrder: .default,
+            marks: ["asset-0": "delete", "hidden-1": "delete", "hidden-2": "keep"],
+            positionAnchors: ["asset-0"],
+            prunesSavedMarks: false
+        )
+
+        // Only the visible photo is marked in this run...
+        #expect(session.decisions.count == 1)
+        #expect(session.decision(forIdentifier: "asset-0") == .delete)
+
+        // ...and nothing was written back, so the file still holds everything.
+        #expect(store.load() == nil)
+    }
+
+    /// A later write in the same limited-access run must still carry the withheld marks.
+    @Test func limitedAccessWritesBackTheMarksItCouldNotSee() async throws {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(2, store: store)
+
+        session.adoptRestored(
+            assets: nil,
+            scope: .allPhotos(),
+            sortOrder: .default,
+            marks: ["asset-0": "delete", "hidden-1": "delete", "hidden-2": "keep"],
+            positionAnchors: ["asset-0"],
+            prunesSavedMarks: false
+        )
+
+        session.setDecision(.keep, forIdentifier: "asset-1")
+        await waitForSave()
+
+        let record = try #require(savedRecord(store))
+        #expect(record.marks["hidden-1"] == "delete", "A mark outside the selection was erased")
+        #expect(record.marks["hidden-2"] == "keep")
+        #expect(record.marks["asset-0"] == "delete")
+        #expect(record.marks["asset-1"] == "keep")
+    }
+
+    /// An empty list with marks to restore means the fetch returned nothing — no access yet, or a
+    /// library still loading — not a library whose every photo was deleted.
+    @Test func anEmptyListDoesNotEraseSavedMarks() {
+        let store = InMemoryCullProgressStore()
+        let session = CullSession(fixedIdentifiers: [], kind: .photos, progressStore: store)
+
+        session.adoptRestored(
+            assets: nil,
+            scope: .allPhotos(),
+            sortOrder: .default,
+            marks: ["asset-0": "delete", "asset-1": "keep"],
+            positionAnchors: ["asset-0"]
+        )
+
+        #expect(store.load() == nil, "Marks were erased by a fetch that returned nothing")
+    }
+
+    /// With a complete list the write-back still happens, so stale marks do get cleaned up.
+    @Test func anEmptyListWithNothingToRestoreStillWritesBack() throws {
+        let store = InMemoryCullProgressStore()
+        let session = CullSession(fixedIdentifiers: [], kind: .photos, progressStore: store)
+
+        session.adoptRestored(
+            assets: nil,
+            scope: .allPhotos(),
+            sortOrder: .default,
+            marks: [:],
+            positionAnchors: []
+        )
+
+        let record = try #require(savedRecord(store))
+        #expect(record.marks.isEmpty)
+        #expect(record.scope == .allPhotos())
+    }
+
+    /// A normal restore with a complete list prunes and persists, as PRD R16 requires.
+    @Test func aCompleteListStillPrunesAndPersists() throws {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(3, store: store)
+
+        session.adoptRestored(
+            assets: nil,
+            scope: .allPhotos(),
+            sortOrder: .default,
+            marks: ["asset-0": "delete", "gone-1": "delete"],
+            positionAnchors: ["asset-0"],
+            prunesSavedMarks: true
+        )
+
+        let record = try #require(savedRecord(store))
+        #expect(record.marks == ["asset-0": "delete"])
+    }
+
+    // MARK: - Flushing on the way to the background
+
+    /// The merged write normally lands at the end of the run loop turn. Leaving the foreground
+    /// flushes it immediately, so the newest mark is on disk even if that turn never arrives.
+    @Test func flushWritesTheQueuedProgressImmediately() throws {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(3, store: store)
+        session.applyScope(nil, scope: .allPhotos())
+        session.flushPendingProgress()
+
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        // No `await` here: without the flush nothing would be on disk yet.
+        session.flushPendingProgress()
+
+        let record = try #require(savedRecord(store))
+        #expect(record.marks == ["asset-0": "delete"])
+    }
+
+    @Test func flushWithNothingQueuedDoesNotWrite() {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(3, store: store)
+
+        session.flushPendingProgress()
+
+        #expect(store.load() == nil)
+    }
+
+    /// Flushing must not leave the queued task to write a second time.
+    @Test func flushCancelsTheQueuedWrite() async throws {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(3, store: store)
+        session.applyScope(nil, scope: .allPhotos())
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.flushPendingProgress()
+
+        // A later change still queues and writes normally.
+        session.setDecision(.keep, forIdentifier: "asset-1")
+        await waitForSave()
+
+        let record = try #require(savedRecord(store))
+        #expect(record.marks["asset-0"] == "delete")
+        #expect(record.marks["asset-1"] == "keep")
+    }
+
     // MARK: - The two pages are independent
 
     @Test func photoAndVideoSessionsKeepSeparateRecords() async throws {

@@ -114,7 +114,10 @@ enum CullProgressDecoding {
 
 /// A minimal JSON value, used only to hold one record's raw shape so it can be decoded on its own.
 /// Decoding a record separately is what keeps a damaged page from failing the whole file.
-enum AnyCodableValue: Codable {
+///
+/// Numbers round-trip through `Double`. The record schema has no numeric fields, so nothing loses
+/// precision today; revisit if one is ever added.
+private enum AnyCodableValue: Codable {
     case null
     case bool(Bool)
     case number(Double)

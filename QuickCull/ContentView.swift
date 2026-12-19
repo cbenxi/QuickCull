@@ -15,6 +15,7 @@ struct ContentView: View {
     let progressStore: CullProgressStoring
     @State private var videoSession: CullSession
     @State private var selectedTab: AppTab = .photos
+    @Environment(\.scenePhase) private var scenePhase
 
     init(
         permissionManager: PhotoPermissionManager,
@@ -67,6 +68,13 @@ struct ContentView: View {
         }
         .onChange(of: orientationMask, initial: true) { _, mask in
             OrientationManager.shared.update(to: mask)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Closes the gap between the last swipe and the merged write at the end of the run
+            // loop turn. Progress is written as marks change, so this only tops up the last one.
+            guard phase != .active else { return }
+            session.flushPendingProgress()
+            videoSession.flushPendingProgress()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             permissionManager.checkCurrentStatus()

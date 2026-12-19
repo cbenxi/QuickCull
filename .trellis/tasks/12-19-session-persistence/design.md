@@ -360,7 +360,22 @@ func restore(marks: [String: String], positionAnchors: [String]) -> Bool {
 
 **对账为什么不用 `PHAsset.fetchAssets(withLocalIdentifiers:)`**：恢复发生在 fetch result 已经取好之后，`allIdentifiers` 就是当前范围内全部仍然存在的照片。用集合判断是 O(n)，不需要再查一次 PhotoKit。这也正确处理了"照片还在库里，但已经不在当前相册范围内"——那条标记同样该丢弃，因为会话只针对当前范围。
 
-与现有 `reconcile(previous:current:)` 的区别：`reconcile` 处理的是运行期间一次库变化，已知变化前后的完整顺序，还要搬运 `undoStack` 的 index；`restore` 处理冷启动，没有"变化前的顺序"，也不搬运撤销历史。两者都保留。
+与现有 `reconcile(previous:current:)` 的区别：`reconcile` 处理的是运行期间一次库变化，已知变化前后的完整顺序，还要搬运 `undoStack` 的 index；`restore` 处理冷启动，没有"变化前的顺序"，也不搬运撤销历史。两者都保留，但"取第一个仍存在的标识符"这个操作由 `firstSurvivor(in:lookup:)` 统一提供。
+
+### 4.2.1 不能信任的列表：限制访问与空列表
+
+对账把"不在当前列表里"读作"照片已被删除"。这个推断只在列表代表整个照片库时成立，有两种情况不成立：
+
+| 情况 | 为什么列表不完整 | 处理 |
+|---|---|---|
+| `.limited` 授权 | PhotoKit 的每次 fetch 只返回用户勾选的照片。`ContentView` 用 `hasAccess` 放行界面，而 `hasAccess == hasFullAccess || hasLimitedAccess`，所以限制访问下照样会走到恢复逻辑 | 不剪枝、不写回；本轮看不见的标记存入 `withheldMarks`，随后每次写入原样带出 |
+| fetch 返回空但有标记要恢复 | 权限尚未就绪，或照片库还在加载 | 同上 |
+
+关键在于**写回使损失不可逆**。只是本轮不恢复还能接受（下次启动就回来了），但 `adoptRestored` 的写回会把剪枝结果固化到文件里：用户在设置里收窄选择，范围外的标记就永久消失，再放宽也回不来。
+
+只加写回守卫不够：`.limited` 下恢复后用户一划，`saveProgress()` 照样会把被剪掉的 `decisions` 写盘。所以 `withheldMarks` 是必需的，它让"本轮看不见"和"已被删除"在写入路径上保持区分。
+
+判断由 `CullSession.libraryListingIsComplete()` 给出（`authorizationStatus != .limited`），作为 `adoptRestored` 的 `prunesSavedMarks` 默认值，调用方不需要改。
 
 ### 4.3 位置锚点：可复用的定位逻辑
 
@@ -417,6 +432,8 @@ init(
 现有的 `CullSession()` 和 `CullSession(fixedIdentifiers:)` 调用（测试、预览、`ContentView.videoSession`）不传 store，行为完全不变。
 
 要调用 `saveProgress()` 的位置：`setDecision`、`undo`、`reset`、`applyScope`、`removeDeletedAssets`、`reconcile`、`restore`、`moveToIndex` / `advanceToNextUndecided`（位置变化也要记）。
+
+**离开前台时补一次同步写入**：`ContentView` 监听 `scenePhase`，非 `.active` 时调两个会话的 `flushPendingProgress()`，把已排队但还没落盘的那一次写掉。这是第二道防线而非主路径——iOS 可以不跑任何生命周期回调就杀进程，这正是写入不延后到进后台的原因；但合并窗口内最后一次标记确实可能丢，而补一个回调的成本几乎为零。
 
 **合并写入**，避免连续滑动时每一下都编码加写盘：
 
@@ -597,7 +614,7 @@ func loadPhotos() {
 
 ## 6. UI 测试的影响
 
-现有 UI 测试在同一台模拟器上连续启动 App，并断言「划一下后待删除数为 1」。一旦进度落盘，第二个测试启动时会恢复上一个测试留下的标记，计数不再从 0 开始——**现有 22 项 UI 测试会大面积失败**。
+现有 UI 测试在同一台模拟器上连续启动 App，并断言「划一下后待删除数为 1」。一旦进度落盘，第二个测试启动时会恢复上一个测试留下的标记，计数不再从 0 开始——**现有 18 项 UI 测试会大面积失败**。
 
 照搬标签的做法：新增启动参数 `-UITestInMemoryProgress`，在 `UITestSupport.launchQuickCull()` 里和 `-UITestInMemoryTags` 一起加上（5.1 已含读取逻辑）。所有 UI 测试都走 `launchQuickCull()`，只需改这一处。
 
