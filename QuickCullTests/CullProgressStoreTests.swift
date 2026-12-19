@@ -10,7 +10,7 @@ struct CullProgressStoreTests {
 
     private func makeRecord(
         scope: CullScope = .allPhotos(),
-        sortOrder: CullSortOrder = .newestFirst,
+        sortOrder: CullSortOrder? = .newestFirst,
         anchors: [String] = ["asset-0"],
         marks: [String: String] = ["asset-0": "delete"]
     ) -> CullProgressRecord {
@@ -204,6 +204,19 @@ struct CullProgressStoreTests {
 
         write(#"{"version": 1, "records": {"photos": {"scope": {"kind": "allPhotos", "title": "所有照片"}, "sortOrder": "bySize", "positionAnchors": [], "marks": {}}}}"#, to: url)
         #expect(store.load() == nil)
+    }
+
+    /// A file written without a sort order still restores; the order falls back to the default
+    /// when the record is read (PRD R15).
+    @Test func missingSortOrderStillLoadsTheRecord() {
+        let (store, url) = makeFileStore()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        write(#"{"version": 1, "records": {"photos": {"scope": {"kind": "allPhotos", "title": "所有照片"}, "positionAnchors": ["asset-0"], "marks": {"asset-0": "delete"}}}}"#, to: url)
+
+        let loaded = store.load()
+        #expect(loaded?[.photos]?.sortOrder == nil)
+        #expect(loaded?[.photos]?.marks == ["asset-0": "delete"])
     }
 
     // MARK: - Decision storage values

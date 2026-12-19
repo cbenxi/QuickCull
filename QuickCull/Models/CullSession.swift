@@ -260,13 +260,16 @@ final class CullSession {
 
     /// Switches to a new clean-up scope. This clears every mark and the undo history,
     /// so the UI must confirm with the user first whenever marks exist.
+    ///
+    /// - Parameter assets: The new fetch result. nil leaves the current list in place, which is how
+    ///   a session backed by `fixedIdentifiers` adopts a scope in tests and previews.
     func applyScope(
-        _ assets: PHFetchResult<PHAsset>,
+        _ assets: PHFetchResult<PHAsset>?,
         scope: CullScope,
         sortOrder: CullSortOrder = .default
     ) {
         reset()
-        self.assets = assets
+        if let assets { self.assets = assets }
         self.scope = scope
         self.sortOrder = sortOrder
         saveProgress()
@@ -363,14 +366,17 @@ final class CullSession {
 
     /// Takes on a rebuilt scope and its saved progress, then writes the reconciled result back so
     /// marks for photos that are gone do not linger in the file (PRD R16).
+    ///
+    /// - Parameter assets: The rebuilt fetch result. nil leaves the current list in place, which is
+    ///   how a session backed by `fixedIdentifiers` adopts a scope in tests and previews.
     func adoptRestored(
-        assets: PHFetchResult<PHAsset>,
+        assets: PHFetchResult<PHAsset>?,
         scope: CullScope,
         sortOrder: CullSortOrder,
         marks: [String: String],
         positionAnchors anchors: [String]
     ) {
-        self.assets = assets
+        if let assets { self.assets = assets }
         self.scope = scope
         self.sortOrder = sortOrder
         restore(marks: marks, positionAnchors: anchors)

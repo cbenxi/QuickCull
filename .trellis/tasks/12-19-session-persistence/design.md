@@ -128,9 +128,11 @@ enum CullSessionKind: String, Codable, CaseIterable {
 /// One page's saved clean-up progress.
 struct CullProgressRecord: Codable, Equatable {
     var scope: CullScope
-    var sortOrder: CullSortOrder
-    /// The current photo first, then the photos after it, then the ones before it — the order the
-    /// position is searched for on restore. See `CullSession.positionAnchors(limit:)`.
+    /// Optional so a file written without this field still restores, at the default order.
+    var sortOrder: CullSortOrder?
+    /// The current photo first, then the photos after it, then the ones before it, then a few
+    /// progressively more distant ones — the order a restore tries them in.
+    /// See `CullSession.positionAnchors(limit:distantLimit:)`.
     var positionAnchors: [String]
     /// Decision per PhotoKit local identifier. Values are `CullDecision.storageValue`.
     var marks: [String: String]
@@ -159,13 +161,15 @@ JSON 示例：
     "photos": {
       "scope": { "kind": "album", "title": "旅行", "albumIdentifier": "ABC-123/L0/040" },
       "sortOrder": "newestFirst",
-      "positionAnchors": ["id-17", "id-18", "id-19", "id-16", "id-15"],
+      "positionAnchors": ["id-17", "id-18", "id-19", "id-16", "id-15", "id-00"],
       "marks": { "id-03": "delete", "id-07": "keep", "id-12": "delete" }
     },
     "videos": { "...": "..." }
   }
 }
 ```
+
+`sortOrder` 是可选字段：没有它的记录照常恢复，排序取默认值（PRD R15）。这比让整段解码失败更合适——排序只影响浏览顺序，不该赔上用户的全部标记。
 
 1000 条标记约 50KB，符合 PRD 的数据量估计。
 
@@ -364,32 +368,27 @@ func restore(marks: [String: String], positionAnchors: [String]) -> Bool {
 
 ```swift
 /// Identifiers that pin the current position, in the order a restore should try them: the current
-/// photo first, then the photos after it, then the ones before it.
-///
-/// Used when the list order changes — a cold start, or a sort-order switch — so the position can
-/// follow the photo it pointed at instead of a numeric index that no longer means the same thing.
-func positionAnchors(limit: Int = 10) -> [String] {
-    guard totalCount > 0 else { return [] }
-    var anchors: [String] = []
-    if let current = currentIdentifier { anchors.append(current) }
-    for offset in 1...max(1, limit) {
-        if let after = identifier(at: currentIndex + offset) { anchors.append(after) }
-    }
-    for offset in 1...max(1, limit) {
-        if let before = identifier(at: currentIndex - offset) { anchors.append(before) }
-    }
-    return anchors
-}
+/// photo, then the photos just after it, then the ones just before it, and finally a few
+/// progressively more distant ones from earlier in the list.
+func positionAnchors(limit: Int = 10, distantLimit: Int = 6) -> [String]
 
 /// Moves to the first identifier that is still in the list. Falls back to the first photo.
-func moveToFirstSurviving(of anchors: [String]) {
-    var indexByIdentifier: [String: Int] = [:]
-    for (index, identifier) in allIdentifiers.enumerated() { indexByIdentifier[identifier] = index }
-    currentIndex = anchors.compactMap { indexByIdentifier[$0] }.first ?? 0
-}
+func moveToFirstSurviving(of anchors: [String])
 ```
 
-锚点顺序正好实现 PRD R13：当前照片 → 其后最近的 → 其前最近的 → 第一张。`limit: 10` 让记录里最多 21 个标识符（约 1KB），同时覆盖了"关闭期间删掉了当前照片附近十几张"这种现实情况。
+锚点的产出顺序：
+
+| 段 | 内容 | 作用 |
+|---|---|---|
+| 1 | 当前照片 | 正常情况，原地恢复 |
+| 2 | 其后 10 张 | 当前照片被删，往后找最近的 |
+| 3 | 其前 10 张 | 其后也都没了，往前找最近的 |
+| 4 | 其前 20、40、80、160、320、640 张 | 邻近 21 张全军覆没时的粗粒度回退 |
+| 5 | 第 0 张 | 最后兜底 |
+
+第 4 段是必需的，不是锦上添花。用户在系统相册按日期批量删除是常见操作，关闭期间删掉当前位置附近几十张，前三段会全部失效。若此时直接回到第 0 张，一个原本清到第 800 张的用户重开 App 会回到开头——这种挫败感正是本功能要消除的东西。距离按 2 倍递增，用 6 个锚点就覆盖到前 640 张，代价是记录里最多 28 个标识符（约 1.5KB）。
+
+`moveToFirstSurviving` 取第一个仍存在的锚点，上述优先级天然由数组顺序表达，不需要第二套判断逻辑。
 
 排序切换以后会这样复用：
 
@@ -534,7 +533,7 @@ struct CullProgressRestorer {
 
 `freshOutcome` 返回该页默认范围（照片页 `fetchAllPhotos` + `CullScope.allPhotos()`，视频页 `fetchAllVideos` + `CullScope.allVideos()`）、空 marks、空 anchors。
 
-**排序丢失的旧文件**：`CullProgressRecord.sortOrder` 是非可选字段，旧文件缺它会让该段解码失败并被跳过（3.2 的"某段字段缺失"），结果是该页从零开始。考虑到本任务是第一个写该文件的版本，线上不存在缺这个字段的文件；R15 的兜底由 `record?.sortOrder ?? .default` 覆盖（记录整体缺失的情况）。这一点在 PRD R15 上是满足的，但如果将来要容忍字段缺失，把 `sortOrder` 改为可选并在读取时取默认值即可。
+**排序丢失的旧文件**：`CullProgressRecord.sortOrder` 是可选字段，缺它的记录照常恢复，排序由 `record?.sortOrder ?? .default` 取默认值（PRD R15、AC9）。
 
 ### 5.3 ViewModel 接线
 
@@ -623,6 +622,6 @@ func loadPhotos() {
 
 新增文件：`CullScope.swift`、`CullProgress.swift`、`CullProgressStore.swift`、`CullProgressRestorer.swift`，以及对应测试文件。
 
-修改文件：`CullSession.swift`、`CullDecision.swift`、`PhotoLibraryService.swift`、`QuickCullApp.swift`、`ContentView.swift`、两个 CleanupViewModel、`ScopeSelectionSheet.swift`、`ScopeSwitchModifier.swift`、`ScopeSwitchTests.swift`、`UITestSupport.swift`、`PRODUCT_REQUIREMENTS.md`。
+修改文件：`CullSession.swift`、`CullDecision.swift`、`PhotoLibraryService.swift`、`QuickCullApp.swift`、`ContentView.swift`、两个 CleanupViewModel、`PhotoCleanupView.swift`、`VideoCleanupView.swift`（都只改 `.task` 里构造 ViewModel 的几行和 `scopeSwitch` 回调的参数）、`ScopeSelectionSheet.swift`、`ScopeSwitchModifier.swift`、`ScopeSwitchTests.swift`、`UITestSupport.swift`、`PRODUCT_REQUIREMENTS.md`。
 
 本任务在自己的 worktree 分支上单独提交，回滚即 `git revert` 该提交。中间回滚点见 [implement.md](implement.md)。
