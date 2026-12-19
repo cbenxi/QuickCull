@@ -12,7 +12,7 @@
   "assignee": "caobenxi",
   "createdAt": "2026-12-19",
   "completedAt": null,
-  "branch": null,
+  "branch": "claude/session-persistence-a5c4ef",
   "base_branch": "main",
   "worktree_path": null,
   "commit": null,
