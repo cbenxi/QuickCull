@@ -6,18 +6,18 @@ final class PhotoLibraryService {
     private(set) var allVideos: PHFetchResult<PHAsset>?
     private(set) var albums: [PHAssetCollection] = []
 
-    func fetchAllPhotos() -> PHFetchResult<PHAsset> {
+    func fetchAllPhotos(sortOrder: CullSortOrder = .default) -> PHFetchResult<PHAsset> {
         let options = PHFetchOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        options.sortDescriptors = sortOrder.sortDescriptors
         options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
         let result = PHAsset.fetchAssets(with: options)
         allPhotos = result
         return result
     }
 
-    func fetchAllVideos() -> PHFetchResult<PHAsset> {
+    func fetchAllVideos(sortOrder: CullSortOrder = .default) -> PHFetchResult<PHAsset> {
         let options = PHFetchOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        options.sortDescriptors = sortOrder.sortDescriptors
         options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.video.rawValue)
         let result = PHAsset.fetchAssets(with: options)
         allVideos = result
@@ -25,9 +25,13 @@ final class PhotoLibraryService {
     }
 
     /// Assets in an album, optionally limited to one media type. Albums hold photos and videos together.
-    func fetchAssets(in collection: PHAssetCollection, mediaType: PHAssetMediaType? = nil) -> PHFetchResult<PHAsset> {
+    func fetchAssets(
+        in collection: PHAssetCollection,
+        mediaType: PHAssetMediaType? = nil,
+        sortOrder: CullSortOrder = .default
+    ) -> PHFetchResult<PHAsset> {
         let options = PHFetchOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        options.sortDescriptors = sortOrder.sortDescriptors
         if let mediaType {
             options.predicate = NSPredicate(format: "mediaType == %d", mediaType.rawValue)
         }

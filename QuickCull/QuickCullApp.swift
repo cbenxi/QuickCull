@@ -13,13 +13,32 @@ struct QuickCullApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var permissionManager = PhotoPermissionManager()
     @State private var photoLibraryService = PhotoLibraryService()
-    @State private var session = CullSession()
     @State private var tagStore = TagStore(
         userDefaults: ProcessInfo.processInfo.arguments.contains(QuickCullApp.inMemoryTagsArgument) ? nil : .standard
     )
+    /// Both sessions share one store: they own separate records inside a single progress file.
+    @State private var progressStore: CullProgressStoring
+    @State private var session: CullSession
+
+    init() {
+        let store = QuickCullApp.makeProgressStore()
+        _progressStore = State(initialValue: store)
+        _session = State(initialValue: CullSession(kind: .photos, progressStore: store))
+    }
 
     /// Launch argument used by UI tests so each launch starts with no saved tags.
     static let inMemoryTagsArgument = "-UITestInMemoryTags"
+    /// Launch argument used by UI tests so each launch starts with no saved clean-up progress.
+    static let inMemoryProgressArgument = "-UITestInMemoryProgress"
+
+    /// Falls back to an in-memory store when Application Support is unreachable: the app still
+    /// works, it just does not keep progress across launches.
+    static func makeProgressStore() -> CullProgressStoring {
+        if ProcessInfo.processInfo.arguments.contains(inMemoryProgressArgument) {
+            return InMemoryCullProgressStore()
+        }
+        return FileCullProgressStore() ?? InMemoryCullProgressStore()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -27,7 +46,8 @@ struct QuickCullApp: App {
                 permissionManager: permissionManager,
                 photoLibraryService: photoLibraryService,
                 session: session,
-                tagStore: tagStore
+                tagStore: tagStore,
+                progressStore: progressStore
             )
             .task {
                 if permissionManager.authorizationStatus == .notDetermined {

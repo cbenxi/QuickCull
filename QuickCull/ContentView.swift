@@ -12,8 +12,25 @@ struct ContentView: View {
     let photoLibraryService: PhotoLibraryService
     let session: CullSession
     let tagStore: TagStore
-    @State private var videoSession = CullSession()
+    let progressStore: CullProgressStoring
+    @State private var videoSession: CullSession
     @State private var selectedTab: AppTab = .photos
+
+    init(
+        permissionManager: PhotoPermissionManager,
+        photoLibraryService: PhotoLibraryService,
+        session: CullSession,
+        tagStore: TagStore,
+        progressStore: CullProgressStoring
+    ) {
+        self.permissionManager = permissionManager
+        self.photoLibraryService = photoLibraryService
+        self.session = session
+        self.tagStore = tagStore
+        self.progressStore = progressStore
+        // Shares the photo page's store, writing to the video record inside the same file.
+        _videoSession = State(initialValue: CullSession(kind: .videos, progressStore: progressStore))
+    }
 
     enum AppTab {
         case photos, videos
@@ -28,7 +45,8 @@ struct ContentView: View {
                             session: session,
                             photoLibraryService: photoLibraryService,
                             permissionManager: permissionManager,
-                            tagStore: tagStore
+                            tagStore: tagStore,
+                            progressStore: progressStore
                         )
                     }
 
@@ -37,7 +55,8 @@ struct ContentView: View {
                             VideoCleanupView(
                                 session: videoSession,
                                 photoLibraryService: photoLibraryService,
-                                tagStore: tagStore
+                                tagStore: tagStore,
+                                progressStore: progressStore
                             )
                         }
                     }

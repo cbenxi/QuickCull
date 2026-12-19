@@ -5,8 +5,9 @@ struct ScopeSelectionSheet: View {
     let photoLibraryService: PhotoLibraryService
     /// Video page: offer only videos, so the video player never receives a photo.
     var videoOnly = false
-    /// Reports the chosen fetch result and its display name, then the sheet dismisses itself.
-    let onSelect: (PHFetchResult<PHAsset>, String) -> Void
+    /// Reports the chosen fetch result and the scope it came from, then the sheet dismisses itself.
+    /// The scope travels with the fetch result so it can be rebuilt after a cold start.
+    let onSelect: (PHFetchResult<PHAsset>, CullScope) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selectedScope: ScopeType = .allPhotos
 
@@ -23,7 +24,7 @@ struct ScopeSelectionSheet: View {
                     if !videoOnly {
                         Button {
                             selectedScope = .allPhotos
-                            onSelect(photoLibraryService.fetchAllPhotos(), "所有照片")
+                            onSelect(photoLibraryService.fetchAllPhotos(), .allPhotos())
                             dismiss()
                         } label: {
                             Label("所有照片", systemImage: "photo.on.rectangle")
@@ -32,7 +33,7 @@ struct ScopeSelectionSheet: View {
 
                     Button {
                         selectedScope = .allVideos
-                        onSelect(photoLibraryService.fetchAllVideos(), "所有视频")
+                        onSelect(photoLibraryService.fetchAllVideos(), .allVideos())
                         dismiss()
                     } label: {
                         Label("所有视频", systemImage: "video")
@@ -46,7 +47,10 @@ struct ScopeSelectionSheet: View {
                                 selectedScope = .album(album.localIdentifier)
                                 let title = album.localizedTitle ?? "未命名相册"
                                 let mediaType: PHAssetMediaType? = videoOnly ? .video : nil
-                                onSelect(photoLibraryService.fetchAssets(in: album, mediaType: mediaType), title)
+                                onSelect(
+                                    photoLibraryService.fetchAssets(in: album, mediaType: mediaType),
+                                    .album(identifier: album.localIdentifier, title: title)
+                                )
                                 dismiss()
                             } label: {
                                 Label(album.localizedTitle ?? "未命名相册", systemImage: "rectangle.stack")
