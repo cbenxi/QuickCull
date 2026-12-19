@@ -1,0 +1,117 @@
+# Implement：清理会话进度跨启动持久化
+
+先读 [prd.md](prd.md) 和 [design.md](design.md)。
+
+## 约束
+
+- 在 worktree `session-persistence-a5c4ef` 的分支 `claude/session-persistence-a5c4ef` 上工作。不切分支，不动主 checkout。
+- 分支已快进到 `feature/library-change-refresh`（3689697），`PhotoLibraryObserver`、`CullSession.reconcile/applyLibraryChange`、`TagStore` 持久化都在。
+- 不动 `TagStore` 和标签的 `UserDefaults` 存储（PRD R22）。
+- 不实现排序切换的 UI（PRD Out of Scope），只让数据结构和 `positionAnchors` / `moveToFirstSurviving` 支持它。
+- 不碰 `PRODUCT_REQUIREMENTS.md` 第 16 节第 4 条以外的条目。
+- 项目用 Xcode 文件系统同步目录，新 `.swift` 文件自动入 target，不改 `project.pbxproj`。
+- 注释用英文，UI 文案用中文。
+
+## 步骤
+
+### A. 数据模型（无依赖，可先全部写完）
+
+- [ ] A1. 新建 `QuickCull/Models/CullScope.swift`：`CullScope`（`Kind` / `title` / `albumIdentifier` + 三个工厂方法）和 `CullSortOrder`（`sortDescriptors`、`default`）。design §2.1、§2.2。
+- [ ] A2. `QuickCull/Models/CullDecision.swift`：加 `storageValue` 和 `init?(storageValue:)`，注释写明"解码忽略不认识的值，以便将来移除 `.favorited`"。design §2.3。
+- [ ] A3. 新建 `QuickCull/Models/CullProgress.swift`：`CullSessionKind`、`CullProgressRecord`、`CullProgressFile`（含 `currentVersion` 和 `subscript(kind:)`）。design §2.4。
+
+### B. 持久化层
+
+- [ ] B1. 新建 `QuickCull/Services/CullProgressStore.swift`：`CullProgressStoring` 协议、`InMemoryCullProgressStore`、`FileCullProgressStore`（Application Support / QuickCull / cull-progress.json，`init?`，`.atomic` 写，写后设 `isExcludedFromBackup`）。design §3.1。
+- [ ] B2. 同文件加 `CullProgressDecoding.decode(_:)` 和内部的 `AnyCodableValue`：先验版本号，再按段单独解码，坏的一段跳过。design §3.2。
+- [ ] B3. 新建 `QuickCullTests/CullProgressStoreTests.swift`（Swift Testing，风格参照 `TagStoreTests`）：
+  - 存取往返（AC1）。
+  - 版本号不认识 → nil（AC5）。
+  - 非 JSON 内容 → nil（AC5）。
+  - 缺 `version` → nil（AC5）。
+  - 一段损坏、另一段完好 → 完好的那段恢复（AC5、AC6）。
+  - `marks` 含不认识的标记值 → 该条跳过，同段其余正常。
+  - `FileCullProgressStore` 用独立临时文件名，测试结束删除；取不到目录时的 `init?` 不便构造，不测。
+
+### C. `CullSession`
+
+- [ ] C1. `scopeTitle` 存储属性改为 `scope: CullScope?` + `sortOrder: CullSortOrder`，`scopeTitle` 变成 `scope?.title` 的计算属性。design §4.1。
+- [ ] C2. `applyScope` 改签名为 `applyScope(_:scope:sortOrder:)`，末尾调 `saveProgress()`。
+- [ ] C3. `init` 新增 `kind: CullSessionKind = .photos` 和 `progressStore: CullProgressStoring? = nil`，存为 `@ObservationIgnored`。
+- [ ] C4. 加 `positionAnchors(limit:)` 和 `moveToFirstSurviving(of:)`。design §4.3。注释里写明排序切换将复用它们。
+- [ ] C5. 加 `restore(marks:positionAnchors:)`：按 `allIdentifiers` 对账、跳过不认识的标记值、清空 `undoStack`、定位。design §4.2。
+- [ ] C6. 加 `saveProgress()`（合并到本轮事件循环末尾）和 `writeProgress()`（读 → 改本段 → 写）。design §4.4。
+- [ ] C7. 加 `adoptRestored(_:)`：设 `assets` / `scope` / `sortOrder` → `restore(...)` → `writeProgress()`（直接写，不走合并）。design §5.3。
+- [ ] C8. 在 `setDecision`、`undo`、`reset`、`removeDeletedAssets`、`reconcile`、`moveToIndex`、`advanceToNextUndecided` 末尾调 `saveProgress()`。
+      注意 `applyScope` 调用了 `reset()`，确认不会因此多写一次空范围记录（`writeProgress` 在 `scope == nil` 时直接返回，`reset` 不清 `scope`，所以这里是一次合并后的写，没问题——实现时复核）。
+- [ ] C9. 跑 `Scripts/run-tests.sh -only-testing:QuickCullTests`，修复 `ScopeSwitchTests` 里 `applyScope(..., title:)` 的两处调用和 `scopeTitle` 断言。
+
+### D. 范围重建与接线
+
+- [ ] D1. `QuickCull/Services/PhotoLibraryService.swift`：三个 fetch 方法各加 `sortOrder: CullSortOrder = .default`，用 `sortOrder.sortDescriptors`。默认值等于现有行为。
+- [ ] D2. 新建 `QuickCull/Services/CullProgressRestorer.swift`：`restore(_:kind:)` 和 `Outcome`，相册取不到时退回该页默认范围并丢弃标记。design §5.2。
+- [ ] D3. `ScopeSelectionSheet.swift`：`onSelect` 回调改为 `(PHFetchResult<PHAsset>, CullScope)`，三个按钮分别传 `.allPhotos()` / `.allVideos()` / `.album(identifier:title:)`。
+- [ ] D4. `ScopeSwitchModifier.swift`：`onApply` 和 `PendingScope` 跟着改成 `CullScope`。
+- [ ] D5. 两个 ViewModel：`init` 加 `progressStore: CullProgressStoring? = nil`；`applyScope` 签名跟着改；`loadPhotos` / `loadVideos` 改为走 `CullProgressRestorer` + `session.adoptRestored(...)`。design §5.3。
+- [ ] D6. `QuickCullApp.swift`：加 `inMemoryProgressArgument`、`makeProgressStore()`、共享 store 的 `@State`，照片会话用 `CullSession(kind: .photos, progressStore:)` 构造，store 传给 `ContentView`。design §5.1。
+- [ ] D7. `ContentView.swift`：新增 `let progressStore: CullProgressStoring`，`videoSession` 用它和 `kind: .videos` 构造（`@State` 需要在 `init` 里用 `_videoSession = State(initialValue:)`），store 传给两个 ViewModel 所在的 View。
+- [ ] D8. 跑 `Scripts/run-tests.sh -only-testing:QuickCullTests`，确认编译通过、单测全绿。
+
+### E. 恢复与对账的测试
+
+- [ ] E1. 新建 `QuickCullTests/CullSessionRestoreTests.swift`：
+  - 往返：存标记 + 位置 + 范围 + 排序，读回一致（AC1、AC9）。
+  - 撤销历史不跨启动：保存时有 undo 记录，`restore` 后 `canUndo == false`（AC2、PRD R3）。
+  - 冷启动对账：50 项标记中 20 项的标识符不在 `fixedIdentifiers` 里 → 只剩 30 项（AC3、PRD R12）。
+  - 位置恢复：锚点第一项存在 → 落在它身上；第一项已删 → 落到后一个锚点；全部已删 → 落到 0（AC4、PRD R13）。
+  - 不认识的标记值被跳过，不影响同段其余标记。
+  - `positionAnchors` 的顺序：当前 → 其后 → 其前。
+  - 对账后 store 里的记录已更新，失效条目不在了（AC7、PRD R16）。
+  - 用 `CullSession(fixedIdentifiers:kind:progressStore:)` + `InMemoryCullProgressStore`，完全不碰 PhotoKit 和文件系统。
+- [ ] E2. 新建或扩展测试覆盖照片段与视频段互不干扰（AC6）：同一个 `InMemoryCullProgressStore` 上建两个 `CullSession`（`.photos` / `.videos`），各自写标记，互不覆盖。
+- [ ] E3. `CullProgressRestorer` 的相册兜底（AC8）：`PHAssetCollection.fetchAssetCollections` 需要真机/模拟器照片库，用一个必然不存在的 `localIdentifier`（如 `"nonexistent-album"`）验证退回默认范围且 marks 为空。参照 `ScopeSwitchTests` 里直接调 PhotoKit 的做法。
+
+### F. UI 测试
+
+- [ ] F1. `QuickCullUITests/UITestSupport.swift`：`launchQuickCull()` 的 `launchArguments` 加 `"-UITestInMemoryProgress"`，注释注明必须与 `QuickCullApp.inMemoryProgressArgument` 一致（照搬标签那条注释的写法）。
+- [ ] F2. 跑完整的 `Scripts/run-tests.sh`，确认 22 项 UI 测试无回归（AC10）。
+
+### G. 文档
+
+- [ ] G1. `PRODUCT_REQUIREMENTS.md` 第 16 节第 4 条改为：
+      `4. 已解决：清理会话中途退出后恢复操作进度。删除标记、保留标记、当前浏览位置、当前清理范围、当前排序方式持久化到本机沙盒，每次标记改动即写入，冷启动时与照片库对账后恢复；撤销历史不跨启动，重新启动后撤销不可用。`
+      只改这一条，其余条目一字不动（开发者在主会话另有编辑）。
+- [ ] G2. 检查 PRD 第 14.2 节「保证清理状态和撤销历史的一致性」是否需要补充说明——本任务明确了撤销历史不跨启动。若需要改，先问开发者，不自行改动。
+
+## 验证命令
+
+```bash
+Scripts/run-tests.sh -only-testing:QuickCullTests   # 迭代时用，快
+Scripts/run-tests.sh                                 # 交付前跑全量（单测 + UI 测试）
+```
+
+通过标准：原有 92 项单测 + 22 项 UI 测试全绿，加上本任务新增的测试。
+
+## 静态检查
+
+- [ ] S1. `grep -rn "scopeTitle" QuickCull/`：只剩计算属性定义和两个 View 的读取，没有写入。
+- [ ] S2. `grep -rn "UserDefaults" QuickCull/`：只有 `TagStore`，持久化层没有误用。
+- [ ] S3. `grep -rn "undoStack" QuickCull/Models/CullSession.swift`：`restore` 里清空，没有任何地方从文件恢复它。
+- [ ] S4. `grep -rn "inMemoryProgressArgument\|UITestInMemoryProgress" QuickCull/ QuickCullUITests/`：App 侧和 UI 测试侧字符串一致。
+- [ ] S5. `git diff PRODUCT_REQUIREMENTS.md`：只有第 16 节第 4 条一行变化。
+- [ ] S6. 派发 `trellis-check` 复查。
+
+## 回滚点
+
+- **A + B 完成**：纯新增文件，没有任何现有代码调用它们。单测可独立跑。此时回滚只需删新文件。
+- **C 完成**：`CullSession` 能存能恢复，但没人注入 store（`progressStore` 默认 nil），运行时行为与现在完全一致。
+- **D 完成**：功能接通，持久化生效。这是第一个行为会变的节点，也是最可能需要在 Mac 上实机验证的节点。
+- **E + F 完成**：测试齐备。
+- 整体回滚：本任务在自己的分支上单独提交，`git revert` 即可。
+
+## 交付报告必须包含
+
+- 改动文件列表。
+- `Scripts/run-tests.sh` 的完整结果（单测数、UI 测试数、是否全绿）。
+- PRD AC11–AC15 这五项需要在设备或模拟器上人工验证的清单，以及是否已验证。
+- `PRODUCT_REQUIREMENTS.md` 的改动内容。

@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "持久化数据跨 Store、CullSession、ViewModel、View 四层传递，范围改为 CullScope 波及 Sheet→Modifier→ViewModel→Session"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "positionAnchors / moveToFirstSurviving 要和现有 reconcile 的定位逻辑划清边界，且需被后续排序切换复用"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "新增可注入协议前确认项目现有的依赖注入写法（PhotoDeleting、TagStore）"}
