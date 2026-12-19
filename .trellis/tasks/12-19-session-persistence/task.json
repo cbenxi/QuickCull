@@ -3,7 +3,7 @@
   "name": "session-persistence",
   "title": "清理会话进度跨启动持久化",
   "description": "把 CullSession 的删除/保留标记、当前位置、清理范围写入沙盒 JSON 文件，冷启动时与照片库对账后恢复；撤销历史不跨启动。",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,
