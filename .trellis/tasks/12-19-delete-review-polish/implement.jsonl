@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "大图加载需复用现有 ImageLoadingService.requestFullImage，不新写图片请求代码"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "新增大图覆盖层与底部说明条需遵循既有 SwiftUI 组件与 accessibilityIdentifier 约定"}

@@ -101,4 +101,16 @@ extension XCTestCase {
         }
         return false
     }
+
+    /// Polls an element until it becomes enabled, since a button backed by a count turns enabled
+    /// only once the session has recorded the decision.
+    @discardableResult
+    func waitForEnabled(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, element.isEnabled { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return false
+    }
 }

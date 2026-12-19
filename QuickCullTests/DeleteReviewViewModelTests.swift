@@ -111,4 +111,72 @@ struct DeleteReviewViewModelTests {
 
         #expect(viewModel.isDeleting == false)
     }
+
+    // MARK: - Deletion outcome
+
+    @Test func successfulDeleteReportsHowManyWereDeleted() async {
+        let session = makeSession()
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.setDecision(.delete, forIdentifier: "asset-2")
+        session.setDecision(.keep, forIdentifier: "asset-1")
+        let viewModel = DeleteReviewViewModel(session: session, deleter: FakePhotoDeleter(result: true))
+
+        _ = await viewModel.confirmDeletion()
+
+        #expect(viewModel.outcome == .succeeded(count: 2))
+    }
+
+    @Test func failedDeleteReportsFailureAndKeepsMarks() async {
+        let session = makeSession()
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.setDecision(.delete, forIdentifier: "asset-3")
+        let viewModel = DeleteReviewViewModel(session: session, deleter: FakePhotoDeleter(result: false))
+
+        _ = await viewModel.confirmDeletion()
+
+        #expect(viewModel.outcome == .failed)
+        #expect(session.deletedIdentifiers == ["asset-0", "asset-3"])
+    }
+
+    @Test func outcomeIsNilBeforeAnyDeletion() {
+        let session = makeSession()
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        let viewModel = DeleteReviewViewModel(session: session, deleter: FakePhotoDeleter())
+
+        #expect(viewModel.outcome == nil)
+    }
+
+    @Test func clearingOutcomeRemovesIt() async {
+        let session = makeSession()
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        let viewModel = DeleteReviewViewModel(session: session, deleter: FakePhotoDeleter(result: true))
+
+        _ = await viewModel.confirmDeletion()
+        #expect(viewModel.outcome != nil)
+
+        viewModel.clearOutcome()
+        #expect(viewModel.outcome == nil)
+    }
+
+    @Test func emptySelectionReportsNoOutcome() async {
+        let session = makeSession()
+        session.setDecision(.keep, forIdentifier: "asset-0")
+        let viewModel = DeleteReviewViewModel(session: session, deleter: FakePhotoDeleter(result: true))
+
+        _ = await viewModel.confirmDeletion()
+
+        #expect(viewModel.outcome == nil)
+    }
+
+    @Test func unmarkFromFullImageRemovesPhotoFromList() {
+        let session = makeSession()
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.setDecision(.delete, forIdentifier: "asset-1")
+        let viewModel = DeleteReviewViewModel(session: session, deleter: FakePhotoDeleter())
+
+        viewModel.unmark("asset-1")
+
+        #expect(session.deletedIdentifiers == ["asset-0"])
+        #expect(viewModel.outcome == nil)
+    }
 }

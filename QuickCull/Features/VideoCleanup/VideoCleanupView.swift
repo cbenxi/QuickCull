@@ -58,15 +58,16 @@ struct VideoCleanupView: View {
                         .accessibilityIdentifier("video.toolbar.share")
                     }
 
-                    if session.deleteCount > 0 {
-                        Button {
-                            viewModel?.showDeleteReview = true
-                        } label: {
-                            Label("\(session.deleteCount)", systemImage: "trash")
-                        }
-                        .accessibilityLabel("待删除 \(session.deleteCount) 个")
-                        .accessibilityIdentifier("video.toolbar.deleteReview")
+                    // Always present, disabled at zero, so the toolbar does not reshuffle as the
+                    // user marks and unmarks videos.
+                    Button {
+                        viewModel?.showDeleteReview = true
+                    } label: {
+                        Label("\(session.deleteCount)", systemImage: "trash")
                     }
+                    .disabled(session.deleteCount == 0)
+                    .accessibilityLabel("待删除 \(session.deleteCount) 个")
+                    .accessibilityIdentifier("video.toolbar.deleteReview")
                 }
             }
         }

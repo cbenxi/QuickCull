@@ -43,7 +43,18 @@ for image in /System/Library/Desktop\ Pictures/*.heic; do
     count=$((count + 1))
 done
 log "Seeding $count photos into the simulator library"
-xcrun simctl addmedia "$UDID" "$SEED_DIR"/*.heic
+# A freshly erased device accepts addmedia only once its photo services finish starting, and
+# bootstatus returns before they do, so retry rather than fail the whole run on the race.
+for attempt in $(seq 1 10); do
+    if xcrun simctl addmedia "$UDID" "$SEED_DIR"/*.heic >/dev/null 2>&1; then
+        break
+    fi
+    if [ "$attempt" -eq 10 ]; then
+        echo "addmedia failed after 10 attempts" >&2
+        exit 1
+    fi
+    sleep 5
+done
 
 # 4. Run the suite.
 log "Running tests on $DEVICE_NAME ($UDID)"

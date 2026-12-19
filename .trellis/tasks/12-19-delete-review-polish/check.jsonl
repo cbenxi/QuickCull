@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查删除反馈两条路径与常驻按钮置灰是否符合质量标准"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "删除结果状态从 ViewModel 流向 View 的 alert，需检查数据流完整"}

@@ -119,4 +119,85 @@ final class QuickCullUITests: XCTestCase {
         button(app, "deleteReview.done").tap()
         XCTAssertTrue(element(app, "progress.reviewed").waitForExistence(timeout: 5))
     }
+
+    func testDeleteReviewButtonIsDisabledUntilSomethingIsMarked() throws {
+        let app = launchQuickCull()
+        try waitForCleanupScreen(app)
+
+        let reviewButton = button(app, "toolbar.deleteReview")
+        XCTAssertTrue(
+            reviewButton.waitForExistence(timeout: 5),
+            "The delete review button should stay in the toolbar even with nothing marked"
+        )
+        XCTAssertFalse(reviewButton.isEnabled, "It should be disabled while the count is zero")
+
+        let card = element(app, "photo.card")
+        card.swipeLeft()
+        XCTAssertTrue(waitForLabel(element(app, "progress.delete"), "1"))
+
+        XCTAssertTrue(
+            waitForEnabled(reviewButton),
+            "Marking a photo should enable the delete review button"
+        )
+    }
+
+    func testDeleteReviewFullImageOpensAndCloses() throws {
+        let app = launchQuickCull()
+        try waitForCleanupScreen(app)
+
+        let card = element(app, "photo.card")
+        card.swipeLeft()
+        XCTAssertTrue(waitForLabel(element(app, "progress.delete"), "1"))
+
+        button(app, "toolbar.deleteReview").tap()
+
+        let summary = element(app, "deleteReview.count")
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            element(app, "deleteReview.notice").waitForExistence(timeout: 5),
+            "The 最近删除 notice should be pinned to the bottom of the sheet"
+        )
+
+        app.buttons["deleteReview.thumbnail"].firstMatch.tap()
+        XCTAssertTrue(
+            element(app, "deleteReview.fullImage").waitForExistence(timeout: 5),
+            "Tapping a thumbnail should open the full-size overlay"
+        )
+
+        button(app, "deleteReview.fullImage.close").tap()
+        XCTAssertTrue(
+            summary.waitForExistence(timeout: 5),
+            "Closing the overlay should return to the grid"
+        )
+        XCTAssertEqual(summary.label, "1 张照片待删除")
+
+        button(app, "deleteReview.done").tap()
+        XCTAssertTrue(element(app, "progress.reviewed").waitForExistence(timeout: 5))
+    }
+
+    func testDeleteReviewFullImageCanUnmark() throws {
+        let app = launchQuickCull()
+        try waitForCleanupScreen(app)
+
+        let card = element(app, "photo.card")
+        card.swipeLeft()
+        XCTAssertTrue(waitForLabel(element(app, "progress.delete"), "1"))
+        card.swipeLeft()
+        XCTAssertTrue(waitForLabel(element(app, "progress.delete"), "2"))
+
+        button(app, "toolbar.deleteReview").tap()
+
+        let summary = element(app, "deleteReview.count")
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+
+        app.buttons["deleteReview.thumbnail"].firstMatch.tap()
+        XCTAssertTrue(element(app, "deleteReview.fullImage").waitForExistence(timeout: 5))
+
+        button(app, "deleteReview.fullImage.unmark").tap()
+
+        XCTAssertTrue(
+            waitForLabel(summary, "1 张照片待删除"),
+            "Unmarking from the full image should drop the photo and return to the grid"
+        )
+    }
 }

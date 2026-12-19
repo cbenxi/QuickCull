@@ -75,15 +75,16 @@ struct PhotoCleanupView: View {
                             .accessibilityIdentifier("toolbar.share")
                         }
 
-                        if session.deleteCount > 0 {
-                            Button {
-                                viewModel?.showDeleteReview = true
-                            } label: {
-                                Label("\(session.deleteCount)", systemImage: "trash")
-                            }
-                            .accessibilityLabel("待删除 \(session.deleteCount) 张")
-                            .accessibilityIdentifier("toolbar.deleteReview")
+                        // Always present, disabled at zero, so the toolbar does not reshuffle as
+                        // the user marks and unmarks photos.
+                        Button {
+                            viewModel?.showDeleteReview = true
+                        } label: {
+                            Label("\(session.deleteCount)", systemImage: "trash")
                         }
+                        .disabled(session.deleteCount == 0)
+                        .accessibilityLabel("待删除 \(session.deleteCount) 张")
+                        .accessibilityIdentifier("toolbar.deleteReview")
 
                         Button {
                             showSettings = true
