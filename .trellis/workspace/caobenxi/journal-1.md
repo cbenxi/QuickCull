@@ -73,3 +73,60 @@ d. 标签：加标签后杀进程重启，标签仍在且 UserDefaults plist 确
 ### Status
 
 [OK] **Completed**
+
+---
+
+## Session 3: 待删除 Sheet 四处改进
+
+**Date**: 2026-12-19
+**Task**: `.trellis/tasks/12-19-delete-review-polish`
+**Branch**: `claude/delete-review-polish-10329e`
+
+### Summary
+
+实现 PRD 第 16 节第 3 条敲定的四项改进，判定为轻量任务走 PRD-only（理由写在 prd.md 的「为什么是 PRD-only」一节）。
+
+本 worktree 从 main 切出，先合并 feature/library-change-refresh 取得第 16 节第 3 条的需求原文——main 上该条仍是「待定」。
+
+四项改动：
+- 大图查看。覆盖层而非导航推入，网格保持挂载因而滚动位置不丢；走 requestFullImage，缩略图作加载期占位。大图上允许直接取消标记并自动退回网格——放大的目的就是做最终判断，看清后当场能行动才符合第 2.2 节「让纠错尽可能容易」。
+- 删除反馈。新增 DeleteOutcome 枚举记录成功张数或失败，Sheet 内 alert 呈现，成功后关闭 Sheet、失败留在 Sheet 且标记完整保留。失败文案同时容纳「用户取消授权」与「系统未完成」，因为 SystemPhotoDeleter 返回 false 最常见的原因是用户在系统授权框点了取消，属正常路径而非错误。
+- 底部 safeAreaInset 常驻「最近删除」说明，承担第 11 节告知义务。不跟在滚动内容末尾，否则在列表顶部按删除的用户根本看不见。
+- 两个 CleanupView 的待删除入口按钮改为常驻、计数为 0 时置灰。
+
+### 修正：UI 测试基线是 18 项，不是 22 项
+
+Session 2 的记录与本次任务简报都写作「92 单元测试 + 22 项 UI 测试」。实际用 git ls-tree 在 main、feature/library-change-refresh、HEAD 三个 ref 上逐个文件枚举 func test，UI 测试均为 18 项（QuickCullUITests 7、TagUITests 5、ScopeSwitchUITests 3、PhotoPermissionUITests 1、UndoTagUITests 1、QuickCullUITestsLaunchTests 1）。单元测试 92 项无误。
+
+本次交付后为 98 单元测试 + 21 项 UI 测试（新增 6 单测 + 3 UI 测试），全部通过。
+
+### 调试教训一：accessibilityIdentifier 不能加在含交互子元素的容器上
+
+大图覆盖层最初把 identifier 加在 ZStack 上，SwiftUI 因此将整个子树折叠为单个 accessibility 元素，内部的关闭与取消标记按钮在 UI 测试中报 No matches found for Descendants matching type Button。人手点击一切正常，只有 UI 测试能发现。改为挂在背景色层（Color.black）上，交互子元素恢复为独立元素。已写入 spec/frontend/component-guidelines.md。
+
+### 调试教训二：多 worktree 并行时必须用 DEVICE_NAME 隔离模拟器
+
+Scripts/run-tests.sh 默认对固定名字的 QuickCull-Tests 做 erase，三个 worktree 同时跑测试会互相抢同一台设备。症状极具迷惑性：UI 测试在 bootstrap 阶段即崩（Test crashed with signal kill while preparing to run tests）、addmedia 报 LaunchdSimError code=133、每次失败项不同且包含与改动无关的测试，而单元测试始终全绿、单跑失败项又能过。
+
+我的误判值得记下：把改动 stash 掉在干净基线上重跑，同样崩溃，据此正确排除了自己的代码；但接着归因为「那台模拟器损坏」并删除重建，这个结论是错的。删除重建看似见效（新设备尚未被抢），实则竞争仍在。真正的解法是 DEVICE_NAME="QuickCull-DeleteReview" Scripts/run-tests.sh，换用后一次通过。判断设备或代码有问题之前，先确认是否有另一个 worktree 正在跑测试。已写入 spec/frontend/quality-guidelines.md。
+
+### 顺带修复
+
+Scripts/run-tests.sh 的 simctl addmedia 加了最多 10 次、间隔 5 秒的重试。bootstatus 会在模拟器照片服务就绪前返回，刚 erase 的设备上播种会失败。该文件为三个 worktree 共用，改动已同步给主会话。
+
+### 未做
+
+按 PRD 第 16 节第 3 条明确排除，不提供删除前的可释放空间统计。第 8 条新敲定的免费额度显示按主会话要求留到后续独立改动，本次只把底部说明条改为 VStack 预留位置，未加任何额度逻辑。
+
+删除成功与失败两条路径不做 UI 测试：需触发 SpringBoard 授权框，CI 上不稳定，且成功路径会真实删除模拟器种子照片污染同一轮后续测试，改由单元测试覆盖。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `17feef7` | feat(delete-review): 待删除 Sheet 四处改进 |
+| `74ec31a` | chore(task): record commit on delete-review-polish |
+
+### Status
+
+[OK] **Completed**

@@ -48,7 +48,61 @@ Questions to answer:
 
 <!-- A11y requirements and patterns -->
 
-(To be filled by the team)
+### Convention: every interactive element carries an `accessibilityIdentifier`
+
+**What**: Buttons, cards, and any element a UI test needs to find get an
+`accessibilityIdentifier`. UI tests locate elements by identifier only — never by displayed text,
+which is Chinese copy and changes freely.
+
+**Naming**: dot-separated, `<screen>.<element>`, with a sub-path for nested UI.
+
+| Identifier | Element |
+|---|---|
+| `toolbar.deleteReview` | Photo page toolbar entry |
+| `video.toolbar.deleteReview` | Video page equivalent (`video.` prefix) |
+| `deleteReview.confirm` / `deleteReview.done` | Sheet toolbar buttons |
+| `deleteReview.thumbnail` | Grid thumbnail |
+| `deleteReview.fullImage` | Full-size overlay |
+| `deleteReview.fullImage.close` / `deleteReview.fullImage.unmark` | Buttons inside that overlay |
+
+The video page mirrors the photo page's identifiers under a `video.` prefix, so the two screens
+never collide.
+
+### Don't: put an identifier on a container that holds interactive children
+
+**Problem**:
+
+```swift
+// Don't do this — the buttons inside become unreachable.
+ZStack {
+    Color.black.ignoresSafeArea()
+    Button("关闭") { onClose() }
+        .accessibilityIdentifier("deleteReview.fullImage.close")
+}
+.accessibilityIdentifier("deleteReview.fullImage")
+```
+
+**Why it's bad**: Applying `accessibilityIdentifier` to a container makes SwiftUI treat the whole
+subtree as a single accessibility element. The child buttons stop being separate elements, and
+`app.buttons["deleteReview.fullImage.close"].tap()` fails with
+`No matches found for ... Descendants matching type Button`. The view looks and behaves correctly
+when tapped by a human, so this is only ever caught by a UI test.
+
+**Instead**: hang the container's identifier on a non-interactive layer inside it — the backdrop —
+and leave the interactive children as their own elements:
+
+```swift
+ZStack {
+    Color.black
+        .ignoresSafeArea()
+        .accessibilityIdentifier("deleteReview.fullImage")   // backdrop carries the id
+    Button("关闭") { onClose() }
+        .accessibilityIdentifier("deleteReview.fullImage.close")
+}
+```
+
+The same applies to any `VStack`/`HStack`/`ZStack` wrapper whose only purpose is to be findable by
+a test.
 
 ---
 
