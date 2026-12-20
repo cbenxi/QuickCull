@@ -198,12 +198,20 @@ struct CullProgressStoreTests {
         #expect(loaded?[.photos]?.marks == ["asset-0": "keep"])
     }
 
-    @Test func unknownSortOrderMakesTheRecordUnusable() {
+    /// A sort order this build does not know costs only the sort order, not the page's marks.
+    ///
+    /// Previously this threw and took the whole record — and with it every mark on that page —
+    /// which is a steep price for a field that only decides presentation order. A future build
+    /// adding an order must not make this one forget what the user had marked.
+    @Test func unknownSortOrderKeepsTheRestOfTheRecord() {
         let (store, url) = makeFileStore()
         defer { try? FileManager.default.removeItem(at: url) }
 
-        write(#"{"version": 1, "records": {"photos": {"scope": {"kind": "allPhotos", "title": "所有照片"}, "sortOrder": "bySize", "positionAnchors": [], "marks": {}}}}"#, to: url)
-        #expect(store.load() == nil)
+        write(#"{"version": 1, "records": {"photos": {"scope": {"kind": "allPhotos", "title": "所有照片"}, "sortOrder": "bySize", "positionAnchors": ["asset-0"], "marks": {"asset-0": "delete"}}}}"#, to: url)
+
+        let loaded = store.load()
+        #expect(loaded?[.photos]?.sortOrder == nil, "An unknown order should fall back, not throw")
+        #expect(loaded?[.photos]?.marks == ["asset-0": "delete"], "Marks were lost over the sort order")
     }
 
     /// A file written without a sort order still restores; the order falls back to the default

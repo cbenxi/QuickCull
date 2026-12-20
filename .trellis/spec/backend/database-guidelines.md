@@ -162,3 +162,50 @@ access was granted.
 read the *first* skipped test's trace, not the failing one. The line `Default interruption handler
 attempting to dismiss alert by tapping "不允许"` names the real culprit.
 
+
+### Common Mistake: one path guards against limited access and its twin does not
+
+**Symptom**: under `.limited` photo access, marks the user made vanish for good. Narrowing the
+selection in the system picker drops the marks of the photos that went out of view, and widening
+it again does not bring them back. Nothing crashes and no test fails.
+
+**Cause**: `PHAsset` fetches under `.limited` return only the user's current selection, so
+"not in the fetch result" means *either* "deleted" *or* "not selected" — and the two are
+indistinguishable. Code that prunes saved state against a fetch result must therefore ask whether
+the listing is complete before trusting it:
+
+```swift
+static func libraryListingIsComplete() -> Bool {
+    PHPhotoLibrary.authorizationStatus(for: .readWrite) != .limited
+}
+```
+
+The trap is that this reconciliation usually happens in **more than one place** — once at cold
+start and once per `PHChange` while the app runs. Guarding only the cold-start path looks correct
+in review and in tests, because the in-run path is only reachable by changing the selection
+mid-session (`PHPhotoLibrary.shared().presentLimitedLibraryPicker(...)`, offered in `SettingsView`).
+`CullSession.adoptRestored` was guarded; `CullSession.reconcile` was not, and silently wrote the
+pruned set to disk.
+
+**Fix / Required pattern**: when you add a completeness guard, grep for every other place that
+filters persisted state against a fetch result and give each the same guard. Pruned-but-untrusted
+entries go to a holding field (`withheldMarks`) that later writes carry back out unchanged, so a
+run never erases state for a photo it was not allowed to see.
+
+Pass the flag as a defaulted parameter rather than reading authorization inside the method:
+
+```swift
+func reconcile(previous: [String], current: [String],
+               prunesMissingMarks: Bool = CullSession.libraryListingIsComplete()) { ... }
+```
+
+That doubles as the test seam — otherwise the test depends on the simulator's live permission
+state, and silently changes meaning if the device is ever left in limited mode.
+
+**Where the guard must *not* apply**: an action the user explicitly confirmed. A scope switch asks
+"clear N marks?" first, so `reset()` clears the withheld marks too. Keeping them would both defy
+that confirmation and re-parent an album's hidden marks onto whatever scope comes next, since the
+writer files marks under the *current* scope.
+
+**Prove the test earns its place**: temporarily revert the guard and confirm the new test fails,
+then restore it. A test written after the fix can pass for the wrong reason.

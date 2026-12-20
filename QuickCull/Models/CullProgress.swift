@@ -11,6 +11,11 @@ enum CullSessionKind: String, Codable, CaseIterable {
 struct CullProgressRecord: Codable, Equatable {
     var scope: CullScope
     /// Optional so a file written without this field still restores, at the default order.
+    ///
+    /// Also nil when the stored value is one this build does not know, rather than failing the
+    /// whole record — a future build could add a sort order, and losing a page's marks over a
+    /// field that only decides presentation order would be the wrong trade. See the custom
+    /// `init(from:)` below.
     var sortOrder: CullSortOrder?
     /// The current photo first, then the photos after it, then the ones before it — the order a
     /// restore tries them in. See `CullSession.positionAnchors(limit:)`.
@@ -18,6 +23,29 @@ struct CullProgressRecord: Codable, Equatable {
     /// One decision per PhotoKit local identifier. Values are `CullDecision.storageValue`, kept as
     /// strings so an unknown value can be skipped without failing the record.
     var marks: [String: String]
+
+    init(
+        scope: CullScope,
+        sortOrder: CullSortOrder? = nil,
+        positionAnchors: [String],
+        marks: [String: String]
+    ) {
+        self.scope = scope
+        self.sortOrder = sortOrder
+        self.positionAnchors = positionAnchors
+        self.marks = marks
+    }
+
+    /// Hand-written so an unrecognised `sortOrder` degrades to nil instead of throwing.
+    /// `scope` and `marks` stay strict: without a scope the record means nothing, and `marks`
+    /// is already lenient per entry because its values are plain strings.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        scope = try container.decode(CullScope.self, forKey: .scope)
+        sortOrder = try? container.decodeIfPresent(CullSortOrder.self, forKey: .sortOrder)
+        positionAnchors = try container.decode([String].self, forKey: .positionAnchors)
+        marks = try container.decode([String: String].self, forKey: .marks)
+    }
 }
 
 /// The whole progress file.

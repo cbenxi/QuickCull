@@ -74,11 +74,12 @@
 ### F. UI 测试
 
 - [x] F1. `QuickCullUITests/UITestSupport.swift`：`launchQuickCull()` 的 `launchArguments` 加 `"-UITestInMemoryProgress"`，注释注明必须与 `QuickCullApp.inMemoryProgressArgument` 一致（照搬标签那条注释的写法）。
-- [ ] F2. 跑完整的 `Scripts/run-tests.sh`，确认 18 项 UI 测试无回归（AC10）。
-      **未完成**：本机模拟器环境在多 worktree 并发下不稳定，多轮尝试未取得干净结果。
-      已知数据：单测 160 项全绿（多轮一致）；18 项 UI 测试在修复前的一轮中全部通过（`TEST SUCCEEDED`）；
-      失败的几轮均发生在并发争抢时，且失败项每次不同。复查修复（limited 访问、scenePhase flush）
-      之后的 UI 测试尚未在干净环境下验证过。下次在机器独占时跑一轮确认。
+- [x] F2. 跑完整的 `Scripts/run-tests.sh`，确认 18 项 UI 测试无回归（AC10）。
+      **已完成（2026-12-20，独占环境）**：当初挂起是因为多 worktree 并发下模拟器不稳定，
+      失败项每次不同。后续三个任务（scope-sheet-redesign / free-quota-display /
+      onboarding-gesture-permission）期间在机器独占下跑了多轮全量，均 `TEST SUCCEEDED`，
+      最后一轮为 227 项单测 + 38 项 UI 测试全绿、0 失败。UI 测试数已从 18 增至 38，
+      涵盖本任务修复后的 limited 访问与 scenePhase flush 路径。
 
 ### G. 文档
 
@@ -103,7 +104,46 @@ Scripts/run-tests.sh                                 # 交付前跑全量（单�
 - [x] S3. `grep -rn "undoStack" QuickCull/Models/CullSession.swift`：`restore` 里清空，没有任何地方从文件恢复它。
 - [x] S4. `grep -rn "inMemoryProgressArgument\|UITestInMemoryProgress" QuickCull/ QuickCullUITests/`：App 侧和 UI 测试侧字符串一致。
 - [x] S5. `git diff PRODUCT_REQUIREMENTS.md`：只有第 16 节第 4 条一行变化。
-- [ ] S6. 派发 `trellis-check` 复查。
+- [x] S6. 派发 `trellis-check` 复查。
+      **已完成（2026-12-20）**：复查对 `9c761d2^..02bd4ba` 四个提交加上后续 `aa19b39` 的影响做了审查，
+      报 1 个 Medium、5 个 Low、1 个 Nit。全部处理如下。
+
+      **Medium（真 bug，已修）**：limited 访问下运行中收窄选择会销毁标记。
+      冷启动路径 `adoptRestored` 有 `prunesSavedMarks` 守卫，把看不见的标记存进 `withheldMarks`；
+      但 `reconcile` 没有守卫，无条件把「不在列表里」当成「已删除」，过滤后写盘。
+      可达路径确凿：`SettingsView` 有「管理可访问的照片」按钮直接调系统选择器，
+      用户收窄选择后 PhotoKit 发变更 → `applyLibraryChange` → `reconcile` → 标记被删并落盘，
+      重新放宽也回不来。违反 PRD 16.4 的 limited 例外（R12a）。
+      02bd4ba 当初修的是冷启动路径，漏了这条。
+      修法：`reconcile` 加 `prunesMissingMarks` 参数（默认 `libraryListingIsComplete()`），
+      为假时把要过滤掉的标记移入 `withheldMarks`。该参数同时作为测试接缝，
+      使新测试不依赖模拟器的实时授权状态。
+      **反向验证**：临时撤掉修复后 `narrowingTheSelectionMidRunKeepsTheMarksItHides` 立即失败
+      （标记变 nil），而 `aPhotoLeavingACompleteListLosesItsMark` 仍通过——
+      确认测试钉住的是 bug 本身而非代码形状。
+
+      **Low 已修 4 项**：
+      - `reset()` 清空 `withheldMarks`。原先确认过的「清空全部标记」会留下隐藏标记，
+        且 `writeProgress` 总按当前作用域归档，会把相册的隐藏标记改挂到新作用域上。
+        R19 是用户明确确认的动作，应当胜出。
+      - `removeDeletedAssets` 同步清掉 `withheldMarks`，避免确认已删除的条目一直被重写进文件。
+      - `CullProgressRecord` 改为手写 `init(from:)`，`sortOrder` 宽松解码。
+        原先一个未知排序值会让整页记录解码失败、丢掉全部标记——
+        为一个只决定展示顺序的字段付这个代价不划算。
+        相应把 `unknownSortOrderMakesTheRecordUnusable` 改写为
+        `unknownSortOrderKeepsTheRestOfTheRecord`。
+      - `CullProgressRestorer` 补注释，说明它为何是唯一不套用 limited 规则的地方
+        （安全的：后续 `adoptRestored` 以 `prunesSavedMarks: false` 运行并跳过写回，
+        相册记录原样留在文件里）。
+
+      **Nit 已修**：`flushCancelsTheQueuedWrite` 改名为 `flushLeavesLaterChangesWritingNormally`。
+      那个 Task 并未被取消，只是重复写一次（幂等、无害），旧名字承诺了代码没做到的保证。
+
+      **未修 1 项（已知）**：12 处 `adoptRestored` 调用中有 7 处未显式传 `prunesSavedMarks`，
+      依赖测试宿主的实时 PhotoKit 授权状态。若模拟器处于 limited，这些用例会静默改变行为。
+      属实，但这是更大范围的测试卫生整顿，不在本次复查范围内。
+
+      验证：231 项单测 + 38 项 UI 测试全绿、0 失败（新增 4 项单测）。
 
 ## 回滚点
 

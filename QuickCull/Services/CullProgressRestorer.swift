@@ -26,6 +26,14 @@ struct CullProgressRestorer {
               let assets = fetchResult(for: record.scope, kind: kind, sortOrder: sortOrder) else {
             // Nothing saved, or the saved scope no longer exists — a deleted album, say. Fall back
             // to the page's default scope and drop the marks: they belonged to a list that is gone.
+            //
+            // This is the one place that does not apply the limited-access rule, deliberately.
+            // Under `.limited` an album the user did not include is indistinguishable from one
+            // they deleted, so both land here. Dropping the marks is safe anyway: `adoptRestored`
+            // then runs with `prunesSavedMarks` false and skips the write-back, so the saved album
+            // record stays in the file untouched. The marks are not written away — this run just
+            // starts on the default scope instead, and a later full-access launch finds the album
+            // record exactly as it was.
             return freshOutcome(kind: kind, sortOrder: sortOrder)
         }
         return Outcome(

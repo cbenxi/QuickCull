@@ -371,6 +371,106 @@ struct CullSessionRestoreTests {
         #expect(record.marks["asset-1"] == "keep")
     }
 
+    /// The same protection has to hold mid-run, not just at launch.
+    ///
+    /// `SettingsView` offers the system picker, so a user can narrow their selection without
+    /// relaunching. PhotoKit then posts a change and the deselected photos leave the fetch result.
+    /// They were never deleted, so their marks must survive (PRD section 16.4 exception, R12a).
+    @Test func narrowingTheSelectionMidRunKeepsTheMarksItHides() async throws {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(3, store: store)
+        session.applyScope(nil, scope: .allPhotos())
+
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.setDecision(.keep, forIdentifier: "asset-1")
+        session.setDecision(.delete, forIdentifier: "asset-2")
+
+        // The user deselects asset-1 and asset-2; only asset-0 is still visible.
+        session.reconcile(
+            previous: ["asset-0", "asset-1", "asset-2"],
+            current: ["asset-0"],
+            prunesMissingMarks: false
+        )
+        await waitForSave()
+
+        #expect(session.decisions.count == 1, "Only the visible photo stays in this run")
+
+        let record = try #require(savedRecord(store))
+        #expect(record.marks["asset-1"] == "keep", "A deselected photo's mark was erased")
+        #expect(record.marks["asset-2"] == "delete", "A deselected photo's mark was erased")
+        #expect(record.marks["asset-0"] == "delete")
+    }
+
+    /// With a complete listing, a photo leaving the list really was deleted and its mark goes.
+    @Test func aPhotoLeavingACompleteListLosesItsMark() async throws {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(2, store: store)
+        session.applyScope(nil, scope: .allPhotos())
+
+        session.setDecision(.delete, forIdentifier: "asset-0")
+        session.setDecision(.keep, forIdentifier: "asset-1")
+
+        session.reconcile(
+            previous: ["asset-0", "asset-1"],
+            current: ["asset-0"],
+            prunesMissingMarks: true
+        )
+        await waitForSave()
+
+        let record = try #require(savedRecord(store))
+        #expect(record.marks["asset-1"] == nil, "A deleted photo's mark should not survive")
+        #expect(record.marks["asset-0"] == "delete")
+    }
+
+    /// A confirmed scope switch clears every mark, including the ones limited access hid.
+    ///
+    /// The user was asked and said yes (R19). Keeping withheld marks would defy that, and worse:
+    /// `writeProgress` files marks under the *current* scope, so an album's hidden marks would
+    /// reappear as marks on whatever scope came next.
+    @Test func switchingScopeAlsoClearsWithheldMarks() async throws {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(2, store: store)
+
+        session.adoptRestored(
+            assets: nil,
+            scope: .allPhotos(),
+            sortOrder: .default,
+            marks: ["asset-0": "delete", "hidden-1": "delete"],
+            positionAnchors: ["asset-0"],
+            prunesSavedMarks: false
+        )
+
+        session.applyScope(nil, scope: .allVideos())
+        await waitForSave()
+
+        let record = try #require(savedRecord(store))
+        #expect(record.marks.isEmpty, "Marks survived a confirmed scope switch: \(record.marks)")
+        #expect(record.scope.kind == .allVideos)
+    }
+
+    /// A withheld mark for a photo that really was deleted should not linger in the file.
+    @Test func aConfirmedDeletionDropsItsWithheldMark() async throws {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(2, store: store)
+
+        session.adoptRestored(
+            assets: nil,
+            scope: .allPhotos(),
+            sortOrder: .default,
+            marks: ["asset-0": "delete", "hidden-1": "delete"],
+            positionAnchors: ["asset-0"],
+            prunesSavedMarks: false
+        )
+
+        // The hidden photo turns out to be gone from the library for real.
+        session.removeDeletedAssets(["hidden-1"])
+        await waitForSave()
+
+        let record = try #require(savedRecord(store))
+        #expect(record.marks["hidden-1"] == nil, "A deleted photo's withheld mark lingered")
+        #expect(record.marks["asset-0"] == "delete")
+    }
+
     /// An empty list with marks to restore means the fetch returned nothing — no access yet, or a
     /// library still loading — not a library whose every photo was deleted.
     @Test func anEmptyListDoesNotEraseSavedMarks() {
@@ -451,8 +551,13 @@ struct CullSessionRestoreTests {
         #expect(store.load() == nil)
     }
 
-    /// Flushing must not leave the queued task to write a second time.
-    @Test func flushCancelsTheQueuedWrite() async throws {
+    /// Flushing clears the pending flag so later changes queue normally again.
+    ///
+    /// Note what this does *not* claim: the already-queued `Task` is not cancelled. It still runs
+    /// at the end of the turn and writes a second time. That is harmless — every write persists
+    /// the latest state, so a redundant one is a no-op in effect — but nothing here guarantees a
+    /// single write, and a test named "cancels" would promise more than the code delivers.
+    @Test func flushLeavesLaterChangesWritingNormally() async throws {
         let store = InMemoryCullProgressStore()
         let session = makeSession(3, store: store)
         session.applyScope(nil, scope: .allPhotos())

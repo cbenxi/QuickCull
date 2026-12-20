@@ -173,6 +173,10 @@ final class CullSession {
     func removeDeletedAssets(_ identifiers: Set<String>) {
         for id in identifiers {
             decisions.removeValue(forKey: id)
+            // These are confirmed gone from the library, not merely out of view, so a withheld
+            // mark for one has nothing left to come back to. Dropping it here keeps the file from
+            // carrying the entry until some later full-access launch prunes it.
+            withheldMarks.removeValue(forKey: id)
         }
         undoStack.removeAll { identifiers.contains($0.assetIdentifier) }
         saveProgress()
@@ -208,13 +212,31 @@ final class CullSession {
     /// Photos that no longer exist lose their marks and undo entries. Each undo entry and the current
     /// position follow the photo they point to. If the current photo is gone, the session moves to the
     /// next surviving photo, or to the previous one when none follows.
-    func reconcile(previous: [String], current: [String]) {
+    ///
+    /// - Parameter prunesMissingMarks: Whether a photo leaving the list can be trusted to mean it
+    ///   was deleted. False under limited access, where the user can narrow their selection mid-run
+    ///   (`SettingsView` offers the system picker), and a deselected photo leaves the fetch result
+    ///   without being deleted. Its mark is withheld instead of dropped, so widening the selection
+    ///   again brings it back (PRD section 16.4 exception, R12a).
+    func reconcile(
+        previous: [String],
+        current: [String],
+        prunesMissingMarks: Bool = CullSession.libraryListingIsComplete()
+    ) {
         var newIndexByIdentifier: [String: Int] = [:]
         for (index, identifier) in current.enumerated() {
             newIndexByIdentifier[identifier] = index
         }
 
+        if !prunesMissingMarks {
+            // Hold on to the marks of photos that merely went out of view, so the write below
+            // carries them back out instead of erasing them.
+            for (identifier, decision) in decisions where newIndexByIdentifier[identifier] == nil {
+                withheldMarks[identifier] = decision.storageValue
+            }
+        }
         decisions = decisions.filter { newIndexByIdentifier[$0.key] != nil }
+
         undoStack = undoStack.compactMap { action in
             guard let newIndex = newIndexByIdentifier[action.assetIdentifier] else { return nil }
             return CullAction(
@@ -260,6 +282,12 @@ final class CullSession {
     func reset() {
         decisions.removeAll()
         undoStack.removeAll()
+        // Withheld marks go too. They survive a reconcile because a photo leaving the list under
+        // limited access says nothing about the user's intent, but a scope switch is the opposite:
+        // the user was asked and confirmed that every mark goes (R19). Keeping them would both
+        // defy that confirmation and re-parent album-scoped marks onto whatever scope comes next,
+        // since `writeProgress` always files them under the current scope.
+        withheldMarks.removeAll()
         currentIndex = 0
         saveProgress()
     }
