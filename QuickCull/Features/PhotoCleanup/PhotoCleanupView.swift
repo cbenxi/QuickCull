@@ -8,6 +8,7 @@ struct PhotoCleanupView: View {
     let tagStore: TagStore
     let progressStore: CullProgressStoring?
     let catalogStore: ScopeCatalogStore
+    let deletionQuota: DeletionQuota
     @State private var viewModel: PhotoCleanupViewModel?
     @State private var isFullscreen = false
     @State private var showSwipeHint = false
@@ -102,7 +103,11 @@ struct PhotoCleanupView: View {
                 get: { viewModel?.showDeleteReview ?? false },
                 set: { viewModel?.showDeleteReview = $0 }
             )) {
-                DeleteReviewView(session: session)
+                DeleteReviewView(
+                    session: session,
+                    deleter: SystemPhotoDeleter(),
+                    quota: deletionQuota
+                )
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView(permissionManager: permissionManager)

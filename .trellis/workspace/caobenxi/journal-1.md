@@ -257,3 +257,76 @@ PRD 第 9 条要求过滤「最近删除」和「已隐藏」。照着写 `.smar
 ### Status
 
 [OK] **Completed**（代码与测试完成；五项人工验证未执行，见 implement.md）
+
+---
+
+## Session 5: 待删除 Sheet 常驻免费额度显示
+
+**Date**: 2026-12-20
+**Task**: `.trellis/tasks/12-20-free-quota-display`
+**Branch**: `feature/library-change-refresh`
+
+### 交付
+
+PRD 第 16 节第 8 条的额度显示部分。新建 `DeletionQuota`（`@Observable`，`UserDefaults` backed，
+`freeLimit = 150`），在删除成功后按实际张数累加，文案常驻待删除 Sheet 底部——接进上个任务
+（delete-review-polish）预留好的 `deletionNotice` 的 `VStack`。
+
+**首版不设闸门**。额度耗尽后 `statusText` 变成「免费额度已用完」，但「全部删除」照常可用、
+删除照常成功。有一条单测专门守这个：`anExhaustedAllowanceDoesNotBlockDeletion`。
+文案也据此写成陈述口吻——首版没有购买入口，写「请购买」是承诺一扇不存在的门。
+
+### 两处判断
+
+**额度存 `UserDefaults` 而不是进度 JSON。** 进度文件设了 `isExcludedFromBackup`，因为它的 key 是
+`localIdentifier`，换机后全部失效。但累计删除量是「用户花掉了多少」，**应该**跟着用户走。
+两者写在同一条代码路径上，生命周期却相反。
+
+**删掉了 `DeleteReviewView.init(session:)` 这个便利 init。** 它内部 `DeletionQuota()` 就地构造，
+意味着每次打开 Sheet 都是新实例、照片页和视频页各算各的。改为 `QuickCullApp` 持有
+`@State`，经 `ContentView` → 两个页面传下去，与 `progressStore` / `catalogStore` 一致。
+便利 init 留着比删掉危险：下一个调用方会伸手去拿，而且不会报错。
+
+### 测试
+
+全量 `Scripts/run-tests.sh`：**218 单测 + 32 UI 测试**全绿。
+
+新增 `DeletionQuotaTests` 12 项（起始态、累加、零与负数、超额、持久化往返、实例隔离）、
+`DeleteReviewViewModelTests` 补 4 项（成功扣额度、失败不扣、空标记不扣、超额不拦截）、
+`DeletionQuotaUITests` 3 项（额度可见、与「最近删除」说明同处底部、标记不扣额度）。
+
+**不为「扣额度」写 UI 测试**：需触发 SpringBoard 授权框且成功路径会真删模拟器种子照片，
+污染同轮后续测试。沿用 quality-guidelines 里已有的决定，改由单测对假 deleter 覆盖。
+
+### 未做
+
+StoreKit 接入、购买流程、恢复购买、设置页入口——PRD 第 8 条明确首版不启用闸门，
+`Transaction.currentEntitlements` 这些等真要收费时再说。
+
+### trellis-check 复查：抓到一条真缺陷
+
+**额度按「请求张数」扣，而不是「实际删除张数」。** `SystemPhotoDeleter` 在资产已不存在时
+直接返回 `true`（「没什么可删的」也算成功），而 `confirmDeletion` 照着 `identifiers.count` 扣。
+场景很具体：用户在系统照片 App 里先删了几张，本会话的 `PHChange` 回调还没追上，
+这时点确认删除，就会为几张根本不存在的照片扣掉额度。
+
+这条我自己没想到——写的时候只盯着「失败不扣」这一条路径，没意识到「成功」里还藏着
+「成功但什么都没删」。PRD R5 写的是「按实际删除成功的张数累加」，所以这是实打实的违反。
+
+修法：`PhotoDeleting.delete` 的返回类型从 `Bool` 换成 `DeletionResult`（`saved` + `deletedCount`），
+只有真正 fetch 到的资产才计数。顺带把成功弹窗的「已删除 N 张」也修准了——它之前
+同样用的是请求张数。
+
+教训记下来：**布尔返回值掩盖了一个必要的数字**。「成功了吗」和「做了多少」是两个问题，
+一个 `Bool` 回答不了第二个，而扣费逻辑恰恰只关心第二个。
+
+另外两条 nit 也修了：日志把 12 项测试写成 13 项；`makeDefaults(_ name: String = #function)`
+的 `#function` 默认值会解析到 helper 自己的名字（不是调用方的），导致两个测试共用同一个
+`UserDefaults` suite——现在同步执行所以碰巧安全，哪天改成 `async` 就会偶发失败。改为必传显式名字。
+
+第四条（`theCountSurvivesARelaunch` 验证的是读写缓存而非真冷启动）没改：真要验证得起 UI 测试
+重启 App，成本远超收益。已在 prd.md 里记为已知局限。
+
+### Status
+
+[OK] **Completed**

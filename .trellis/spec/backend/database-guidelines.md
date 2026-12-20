@@ -15,11 +15,20 @@ local stores for the app's own state:
 | `PhotoLibraryService` | PhotoKit (`PHAsset`, `PHAssetCollection`) | The photos themselves — never copied or cached |
 | `CullProgressStore` | JSON file in Application Support | Clean-up marks, position, scope, sort order |
 | `TagStore` | `UserDefaults` | Per-photo tags |
+| `DeletionQuota` | `UserDefaults` | Lifetime deletion count against the free allowance |
 
 **Pick a store by lifetime, not by convenience.** `CullProgressStore` is marked
 `isExcludedFromBackup`, because its keys are `localIdentifier`s that are reassigned when a user
 restores to a new phone — backing them up would restore marks that point at nothing. State that
-*should* follow the user to a new device must not live in that file.
+*should* follow the user to a new device must not live in that file. `DeletionQuota` is the worked
+example: it is a count of what the user has spent, it has to survive a new phone, and so it goes in
+`UserDefaults` even though it is written on the same code path as the progress file.
+
+**One store instance, owned at the top.** Stores that represent app-wide state (`TagStore`,
+`CullProgressStore`, `ScopeCatalogStore`, `DeletionQuota`) are created once in `QuickCullApp` and
+passed down. Do not let a view construct its own — two pages would then count separately, and a
+sheet would reset the value every time it opened. If a convenience initializer exists that builds a
+store inline, delete it: the next caller will reach for it and the split will be silent.
 
 ---
 

@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "复查测试覆盖与质量门禁"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "复查持久化选型与格式变更是否合规"}

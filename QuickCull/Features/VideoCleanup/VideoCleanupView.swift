@@ -7,6 +7,7 @@ struct VideoCleanupView: View {
     let tagStore: TagStore
     let progressStore: CullProgressStoring?
     let catalogStore: ScopeCatalogStore
+    let deletionQuota: DeletionQuota
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var viewModel: VideoCleanupViewModel?
     @State private var isFullscreen = false
@@ -77,7 +78,11 @@ struct VideoCleanupView: View {
             get: { viewModel?.showDeleteReview ?? false },
             set: { viewModel?.showDeleteReview = $0 }
         )) {
-            DeleteReviewView(session: session)
+            DeleteReviewView(
+                session: session,
+                deleter: SystemPhotoDeleter(),
+                quota: deletionQuota
+            )
         }
         .scopeSwitch(
             isPresented: $showScopeSelection,

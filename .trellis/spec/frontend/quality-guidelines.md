@@ -109,3 +109,8 @@ and re-run with a distinct `DEVICE_NAME`.
   substitute a fake.
 - Destructive-action copy distinguishes "the user backed out" from "the operation failed" — on
   iOS a cancelled system prompt surfaces as the same `false` as a real error.
+- An operation whose result is counted, charged, or reported to the user returns **how many**, not
+  just **whether**. A `Bool` cannot answer "how many did it actually do", and "succeeded" often
+  covers "succeeded, having done nothing" — `SystemPhotoDeleter` returns success when none of the
+  identifiers still resolve. Anything that bills the user or prints a number off that result needs
+  a count from the operation itself, never the size of the request. See `DeletionResult`.

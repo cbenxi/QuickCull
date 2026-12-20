@@ -72,6 +72,32 @@ Text("照片将移至系统「最近删除」，30 天内可恢复。删除后�
 - 底部文案接进现有的 `deletionNotice` 的 `VStack`，这是上一个任务预留的位置。
 - 无障碍标识 `deleteReview.quota`，加在 `Text` 上（非交互元素，无容器折叠风险）。
 
+## 实现记录（与上述要点的偏差）
+
+- **额度实例由 App 向下传递，不在 Sheet 内构造。** 原计划没说清归属。`DeleteReviewView` 原有一个
+  便利 `init(session:)` 会就地 `DeletionQuota()`，那样每次打开 Sheet 都是新实例，照片页和视频页
+  也各算各的。已删掉该便利 init，改为 `QuickCullApp` 持有一个 `@State`，经 `ContentView` →
+  两个页面 → `DeleteReviewView` 传下去，与 `progressStore` / `catalogStore` 的做法一致。
+  删掉便利 init 是有意的：留着它，下一个调用方会无声地拿到一个不共享的额度。
+- **`statusText` 放在模型里而非视图里。** 「剩余 N 张」与「已用完」是同一条业务规则的两面，
+  放模型里能被单测直接断言，不必起一个 UI 测试去读文案。
+- `record(deleted:)` 对 `count <= 0` 直接返回，覆盖取消与失败两条路径。
+- `remaining` 用 `max(0, ...)`，超额后不会显示负数。首版不设闸门，计数会继续涨过 150。
+
+## trellis-check findings 与处理
+
+复查报告 1 条正式缺陷 + 3 条 nit，全部已处理。
+
+| # | 内容 | 处理 |
+|---|---|---|
+| 1 | **R5 实际违反**：额度按「请求张数」扣，而非「实际删除张数」。`SystemPhotoDeleter` 在资产已不存在时返回 `true`（`PhotoDeleting.swift:20`），此时一张没删却照扣。场景：用户在系统照片 App 里先删了，本会话的 `PHChange` 还没追上，确认删除就会为不存在的照片扣额度 | **已修**。`PhotoDeleting.delete` 的返回类型由 `Bool` 改为新的 `DeletionResult`（`saved` + `deletedCount`），只有真正 resolve 到的资产计数。`confirmDeletion` 改用 `result.deletedCount`，成功弹窗的张数也随之变准 |
+| 2 | 日志写「`DeletionQuotaTests` 13 项」，实际 12 项 | **已修**，journal 更正 |
+| 3 | `makeDefaults(_ name: String = #function)` 的 `#function` 解析到 helper 自身名字，两个测试共用同一个 suite domain。当前同步 + `@MainActor` 所以安全，任一改 `async` 就会偶发失败 | **已修**。改为必传显式名字，并在注释里写明为什么不能用 `#function` 默认值 |
+| 4 | `theCountSurvivesARelaunch` 用同一个 `UserDefaults` 对象构造第二个实例，验证的是读写缓存而非真正冷启动 | **不改**。真正验证冷启动要起 UI 测试重启 App，成本远超收益；`UserDefaults` 的落盘是系统保证。已知局限 |
+
+修复后补测：`onlyAssetsActuallyRemovedAreCharged`（标 3 张只删成 1 张 → 只扣 1）、
+`aDeletionThatRemovedNothingCostsNothing`（一张没删 → 不扣）。
+
 ## 为什么是 PRD-only
 
 单一职责的小改动：一个新的小模型（约 40 行，有现成样板）、一处 ViewModel 调用、一行 UI 文案接进已预留的位置。没有跨层契约需要设计，没有需要排序的回滚点，没有存储格式兼容问题（全新的 key）。`design.md` 会把「实现要点」那几行抄一遍，`implement.md` 会把 AC 抄一遍。

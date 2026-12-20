@@ -16,6 +16,10 @@ struct QuickCullApp: App {
     @State private var tagStore = TagStore(
         userDefaults: ProcessInfo.processInfo.arguments.contains(QuickCullApp.inMemoryTagsArgument) ? nil : .standard
     )
+    /// One quota for the whole app: both pages spend the same free allowance.
+    @State private var deletionQuota = DeletionQuota(
+        userDefaults: ProcessInfo.processInfo.arguments.contains(QuickCullApp.inMemoryQuotaArgument) ? nil : .standard
+    )
     /// Both sessions share one store: they own separate records inside a single progress file.
     @State private var progressStore: CullProgressStoring
     /// Both pages share one catalog, so switching tabs does not recount the library.
@@ -32,6 +36,8 @@ struct QuickCullApp: App {
     static let inMemoryTagsArgument = "-UITestInMemoryTags"
     /// Launch argument used by UI tests so each launch starts with no saved clean-up progress.
     static let inMemoryProgressArgument = "-UITestInMemoryProgress"
+    /// Launch argument used by UI tests so each launch starts with the full free allowance.
+    static let inMemoryQuotaArgument = "-UITestInMemoryQuota"
 
     /// Falls back to an in-memory store when Application Support is unreachable: the app still
     /// works, it just does not keep progress across launches.
@@ -50,7 +56,8 @@ struct QuickCullApp: App {
                 session: session,
                 tagStore: tagStore,
                 progressStore: progressStore,
-                catalogStore: catalogStore
+                catalogStore: catalogStore,
+                deletionQuota: deletionQuota
             )
             .task {
                 if permissionManager.authorizationStatus == .notDetermined {

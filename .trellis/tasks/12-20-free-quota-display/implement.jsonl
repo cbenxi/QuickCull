@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "accessibilityIdentifier 放置约定——新增额度文案与 UI 测试"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "本地存储选型约定：按生命周期选 UserDefaults 还是进度 JSON"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "测试要求与模拟器隔离；删除流程不走 UI 测试的既有决定"}

@@ -8,12 +8,14 @@ struct DeleteReviewView: View {
     @State private var zoomedAsset: PHAsset?
     @Environment(\.dismiss) private var dismiss
 
-    init(session: CullSession) {
-        self.init(session: session, deleter: SystemPhotoDeleter())
-    }
-
-    init(session: CullSession, deleter: PhotoDeleting) {
-        _viewModel = State(initialValue: DeleteReviewViewModel(session: session, deleter: deleter))
+    /// The quota is passed in rather than constructed here on purpose: one instance is shared by
+    /// both pages, so the allowance a sheet shows is the one the whole app is spending.
+    init(session: CullSession, deleter: PhotoDeleting, quota: DeletionQuota) {
+        _viewModel = State(initialValue: DeleteReviewViewModel(
+            session: session,
+            deleter: deleter,
+            quota: quota
+        ))
     }
 
     private var session: CullSession { viewModel.session }
@@ -104,7 +106,10 @@ struct DeleteReviewView: View {
     /// Pinned to the bottom rather than trailing the scrolling content: a user who taps "全部删除"
     /// from the top of a long list would never scroll far enough to see it otherwise.
     ///
-    /// A stack rather than a bare label, so a second line can join it later without reshaping this.
+    /// The remaining allowance sits here for the same reason. PRD section 16.8 requires it to be
+    /// visible the whole time the user is marking photos — telling someone their limit only once
+    /// they confirm, after they have worked through hundreds of photos and the progress is already
+    /// saved, reads as holding their work hostage.
     private var deletionNotice: some View {
         VStack(spacing: 4) {
             Text("照片将移至系统「最近删除」，30 天内可恢复。删除后无法再通过 App 内的撤销恢复。")
@@ -112,6 +117,12 @@ struct DeleteReviewView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("deleteReview.notice")
+
+            Text(viewModel.quota.statusText)
+                .font(.caption)
+                .foregroundStyle(viewModel.quota.hasRemaining ? .secondary : .primary)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("deleteReview.quota")
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal)
