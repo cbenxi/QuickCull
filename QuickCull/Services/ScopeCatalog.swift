@@ -92,9 +92,26 @@ final class ScopeCatalogStore {
     private(set) var generation = 0
 
     @ObservationIgnored private var libraryObserver: PhotoLibraryObserver?
+    @ObservationIgnored private let observesLibrary: Bool
+
+    /// Whether the change observer is registered. Lets a test assert that creating the store did
+    /// not reach for the photo library.
+    var isObservingLibrary: Bool { libraryObserver != nil }
 
     init(observesLibrary: Bool = true) {
-        guard observesLibrary else { return }
+        self.observesLibrary = observesLibrary
+    }
+
+    /// Starts watching the photo library, once.
+    ///
+    /// Deliberately not done in `init`. Registering touches `PHPhotoLibrary.shared()`, and on a
+    /// library the user has not answered for yet that call alone raises the system permission
+    /// prompt — before `PermissionView` has had a chance to explain why (PRD section 16.1). The
+    /// store is created at launch, so an `init` that registered would ask on every cold start.
+    ///
+    /// Call this only once access is granted; calling it again is a no-op.
+    func startObservingLibrary() {
+        guard observesLibrary, libraryObserver == nil else { return }
         libraryObserver = PhotoLibraryObserver { [weak self] _ in
             Task { @MainActor in self?.invalidate() }
         }

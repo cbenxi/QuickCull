@@ -113,6 +113,51 @@ App 一启动就弹系统授权框——正是 PRD 要改掉的行为。
 - `QuickCullApp` 删掉 `.task { requestAuthorization() }`；`ContentView` 的权限分支把 `.notDetermined` 并入展示 `PermissionView`。
 - `UITestSupport.grantPhotoAccessIfPrompted` 需改为：先等 `PermissionView` 的按钮出现并点击，再去 SpringBoard 找授权框。这是本任务最可能卡住的地方，预留调试时间。
 
+## 实现记录（与上述要点的偏差）
+
+- **浮层完全不接受触摸**（`allowsHitTesting(false)`），而不是「浮层自己处理点击」。
+  原计划写的是浮层加 `.onTapGesture`，但只要浮层可命中，它就会吞掉拖拽——哪怕只识别点击——
+  AC3（滑动既关浮层又生效）就会失败。改为：浮层纯展示，关闭的两条路径（点击、首次滑动）
+  都挂在调用点的卡片手势上，那里本来就能看到这两个事件。`markGestureHintSeen()` 幂等，
+  谁先到都无所谓。
+- **浮层在时，单击只关浮层，不切全屏**。否则用户第一次点击就会把还没看过的工具栏藏起来。
+  视频页同理。
+- **`PermissionView` 文案无需改动**。它本来就按 `isDenied` 分了两套文案和两个按钮
+  （`permission.allow` / `permission.openSettings`），只是此前几乎见不到——系统弹框总是抢先。
+  R11 本就满足。
+- **`ContentView` 的权限分支无需改动**。`permissionManager.hasAccess` 为假就走 `PermissionView`，
+  `.notDetermined` 天然落在这条分支。真正要改的只有删掉 `QuickCullApp` 的那个 `.task`。
+- UI 测试辅助方法新增 `dismissGestureHintIfPresent`，`launchQuickCull` 默认调用它；
+  测浮层本身的用例传 `dismissesGestureHint: false`。
+- **删掉 `.task` 还不够：`ScopeCatalogStore` 的 `init` 也在要权限。** 这是本任务唯一卡住的地方，
+  也是上面「最可能卡住」的预判没猜中的方向——问题不在 UI 测试辅助方法，而在任务 A 留下的代码。
+  `PhotoLibraryObserver.init` 调 `PHPhotoLibrary.shared().register(self)`，而 `PHPhotoLibrary.shared()`
+  本身在 `.notDetermined` 状态下就会弹系统框，不需要 `requestAuthorization`。
+  `ScopeCatalogStore` 是 `App` 上的 `@State`，启动即构造，于是系统框仍然抢在 `PermissionView` 之前。
+  改法：拆出幂等的 `startObservingLibrary()`，由 `ContentView` 在 `hasAccess` 变真时调用。
+  两个 ViewModel 的 observer 不用改——那两个页面只在授权后才存在。
+  用 `creatingTheStoreDoesNotRegisterALibraryObserver` 兜底，已写入
+  `spec/backend/database-guidelines.md`。
+
+  失败现象值得记一笔：全量 UI 跑出来是「大量 skip + 最后一个 suite 失败」。
+  真凶在第一个 skip 的测试里——XCUITest 的默认中断处理器替没预期到的系统框点了「不允许」，
+  模拟器记住了这次拒绝，后面每个用例都跟着 skip。下次读日志要从**第一个** skip 的 trace 看，
+  找 `Default interruption handler attempting to dismiss alert by tapping "不允许"`。
+
+- **测试侧还有两层坑**（与 App 代码无关，但不解决就拿不到绿）：
+  - XCUITest 在**合成点击的过程中**会重新检查中断元素，于是它看到了刚被这次点击唤起的系统框，
+    交给默认处理器点了「不允许」。必须在点击**之前**装 `addUIInterruptionMonitor` 自己接管。
+  - monitor **只在与 App 交互时才运行**，不会自己轮询。`testGrantingPhotoAccessDismissesPermissionGate`
+    启动后只有断言、不碰 App，monitor 就永远没机会跑。解法是点完授权按钮后用顶边坐标点击
+    「碰一下」App（`dy: 0.02`，不能用 `app.tap()`——会关掉特意留着的手势浮层）；
+    轮询分支再加 `app.activate()` 兜底。
+  判断 monitor 有没有生效：搜 `Invoking UI interruption monitors`，没这行就是压根没触发。
+
+- **验证方式的教训**：全量跑出 TEST SUCCEEDED 时，本任务最核心的
+  `testPermissionScreenAppearsBeforeAnySystemPrompt` 其实被 skip 了——跑到它时权限已被前面的
+  套件授予。首次启动类的改动必须在干净设备上**单独**跑那条用例才算验证过：
+  `./Scripts/run-tests.sh -only-testing:QuickCullUITests/PhotoPermissionUITests`。
+
 ## 为什么是 PRD-only
 
 两处改动各自独立且边界清晰：一个新的小标志位模型（有现成样板）、一个纯展示的浮层视图、删掉一个 `.task`、调整一处分支判断。没有跨层数据契约，没有存储格式兼容问题，没有需要排序的回滚点。

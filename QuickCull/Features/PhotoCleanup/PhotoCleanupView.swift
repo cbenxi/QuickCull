@@ -9,6 +9,7 @@ struct PhotoCleanupView: View {
     let progressStore: CullProgressStoring?
     let catalogStore: ScopeCatalogStore
     let deletionQuota: DeletionQuota
+    let onboardingFlags: OnboardingFlags
     @State private var viewModel: PhotoCleanupViewModel?
     @State private var isFullscreen = false
     @State private var showSwipeHint = false
@@ -32,6 +33,12 @@ struct PhotoCleanupView: View {
                     } else {
                         ProgressView("正在加载照片…")
                     }
+                }
+
+                // First run only, and only with a photo to swipe: an empty page has nothing to
+                // demonstrate on (R5).
+                if showsGestureHint {
+                    GestureHintOverlay()
                 }
 
                 // Swipe direction hint overlay
@@ -164,13 +171,28 @@ struct PhotoCleanupView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("photo.card")
                 .onSwipeGesture { direction in
+                    // Doing the gesture is the fastest way past the hint, and that swipe still
+                    // counts — the overlay takes no touches, so this fires either way (AC3).
+                    dismissGestureHint()
                     showSwipeDirectionHint(direction)
                     vm.handleSwipe(direction)
                 }
                 .onTapGesture(count: 2) {
+                    // Same rule as a single tap while the hint is up: the first interaction only
+                    // dismisses the hint, it does not act on a photo the user has not met yet.
+                    guard onboardingFlags.hasSeenGestureHint else {
+                        dismissGestureHint()
+                        return
+                    }
                     vm.toggleFavorite()
                 }
                 .onTapGesture(count: 1) {
+                    // While the hint is up, a tap only dismisses it. Toggling fullscreen in the
+                    // same tap would hide the bars the user has not seen yet.
+                    guard onboardingFlags.hasSeenGestureHint else {
+                        dismissGestureHint()
+                        return
+                    }
                     withAnimation(.easeInOut(duration: 0.2)) {
                         isFullscreen.toggle()
                     }
@@ -184,12 +206,24 @@ struct PhotoCleanupView: View {
                 CullBottomBar(
                     identifier: session.currentIdentifier,
                     tagStore: tagStore,
-                    hint: "左右滑删除 · 上下滑保留 · 双击收藏",
                     scopeTitle: scopeTitle,
                     onScopeTap: { showScopeSelection = true }
                 )
             }
         }
+    }
+
+    private func dismissGestureHint() {
+        guard !onboardingFlags.hasSeenGestureHint else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            onboardingFlags.markGestureHintSeen()
+        }
+    }
+
+    /// Only over a loaded page that actually has a photo on it.
+    private var showsGestureHint: Bool {
+        guard let viewModel, viewModel.isLoaded else { return false }
+        return !onboardingFlags.hasSeenGestureHint && session.totalCount > 0
     }
 
     /// Shown when the chosen scope has no photos. The bottom bar stays so the scope can still be changed.
@@ -201,7 +235,6 @@ struct PhotoCleanupView: View {
             CullBottomBar(
                 identifier: nil,
                 tagStore: tagStore,
-                hint: nil,
                 scopeTitle: scopeTitle,
                 onScopeTap: { showScopeSelection = true }
             )

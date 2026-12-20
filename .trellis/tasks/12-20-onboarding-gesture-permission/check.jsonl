@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "复查浮层标识符与手势拦截"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "复查 UI 测试适配是否真正覆盖新权限时机"}

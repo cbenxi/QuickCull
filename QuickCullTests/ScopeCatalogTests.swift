@@ -167,6 +167,19 @@ struct ScopeCatalogTests {
         #expect(store.videos == nil)
     }
 
+    /// Creating the store must not touch `PHPhotoLibrary.shared()`.
+    ///
+    /// The store is built at launch, before the user has answered the permission prompt, and that
+    /// call alone raises the system alert on an undecided library. Registering has to wait for
+    /// `startObservingLibrary()`, which `ContentView` calls once access is granted.
+    ///
+    /// `observesLibrary: true` here on purpose: the point is that even the observing store stays
+    /// quiet until asked.
+    @Test func creatingTheStoreDoesNotRegisterALibraryObserver() {
+        let store = ScopeCatalogStore()
+        #expect(store.isObservingLibrary == false)
+    }
+
     /// An open sheet holds its own copy of the catalog, so clearing the cache is not enough to
     /// refresh it. The counter is what it watches.
     @Test func invalidateBumpsTheGeneration() {

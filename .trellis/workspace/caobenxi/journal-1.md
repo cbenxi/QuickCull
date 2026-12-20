@@ -330,3 +330,172 @@ StoreKit 接入、购买流程、恢复购买、设置页入口——PRD 第 8 �
 ### Status
 
 [OK] **Completed**
+
+---
+
+## Session 6: 首次手势提示浮层与权限请求时机
+
+**Date**: 2026-12-20
+**Task**: `.trellis/tasks/12-20-onboarding-gesture-permission`
+**Branch**: `feature/library-change-refresh`
+
+### 交付
+
+PRD 第 16 节第 1 条的两件事：
+
+**手势浮层**。新建 `OnboardingFlags`（`UserDefaults`，一个 `hasSeenGestureHint` 标志位，
+两页共用）和 `GestureHintOverlay`。首次进清理页半透明覆盖，点击或首次滑动即消失，不再出现。
+同时删掉 `CullBottomBar` 的 `hint` 参数及四处传值。
+
+**权限时机**。删掉 `QuickCullApp` 启动时那个 `.task { requestAuthorization() }`，
+改由用户在 `PermissionView` 上主动点击触发。
+
+### 比预想的小
+
+原以为要改 `PermissionView` 的文案、要改 `ContentView` 的权限分支。实际都不用：
+
+- `PermissionView` 本来就按 `isDenied` 分了两套文案两个按钮（`permission.allow` /
+  `permission.openSettings`），只是此前几乎见不到——系统弹框总是抢在前面。
+- `ContentView` 的 `permissionManager.hasAccess` 为假就走 `PermissionView`，
+  `.notDetermined` 天然落在这条分支。
+
+真正要改的只有删掉那个 `.task`。写 PRD 时「核实现状」这一步省了事。
+
+### 一处设计修正
+
+PRD 的实现要点里我原本写「浮层自己处理点击」。动手时意识到这会让 AC3 失败：
+只要浮层可命中，它就会吞掉拖拽——**哪怕它只识别点击**——于是「滑动既关浮层又生效」
+就不成立了。
+
+改为浮层 `allowsHitTesting(false)` 完全不接触摸，关闭的两条路径都挂在调用点的卡片手势上，
+那里本来就能看到点击和滑动。`markGestureHintSeen()` 做成幂等的，谁先到都无所谓。
+
+另外浮层在时单击只关浮层、不切全屏——否则用户第一次点击就把还没看过的工具栏藏起来了。
+
+### 磁盘满了
+
+跑测试时 ENOSPC，228Gi 只剩 563Mi。排查发现 `build/` 里积了 **149 个 xcresult 包共 476M**
+（每次 `run-tests.sh` 都按时间戳生成一个，从没清理过），加上 9 台测试专用模拟器和
+1.2G DerivedData。
+
+经开发者同意后清掉：xcresult 全删、5 台闲置模拟器删掉、DerivedData 清空，腾出约 3.1G。
+
+**值得改进**：`Scripts/run-tests.sh` 的 `-resultBundlePath build/TestResults-$(date ...)`
+是只进不出的。要么加个保留最近 N 个的清理，要么把 `build/` 纳入某种定期清理。
+目前没动脚本——那是另一件事，不该混进本任务。
+
+### 测试
+
+单测 227 项通过（新增 `OnboardingFlagsTests` 7 项、
+`ScopeCatalogTests.creatingTheStoreDoesNotRegisterALibraryObserver` 1 项）。
+UI 38 项通过、0 失败。全量里唯一的 skip 是
+`testPermissionScreenAppearsBeforeAnySystemPrompt`——跑到它时权限已被前面的套件授予，
+已用 `-only-testing` 在干净设备上单独跑过并通过。
+
+新增 UI 测试：`GestureHintUITests` 5 项（首次出现、点击关闭、**滑动关闭且标记生效**、
+切到视频页不重现、底部栏无常驻提示文字）、`PhotoPermissionUITests` 补 1 项
+（系统弹框出现前先看到说明页，且说明页按钮可点）。
+
+`UITestSupport` 改动最大：`grantPhotoAccessIfPrompted` 现在要先点 `permission.allow`
+再去 SpringBoard 找授权框；新增 `dismissGestureHintIfPresent`，`launchQuickCull` 默认调用，
+测浮层本身的用例传 `dismissesGestureHint: false`。新增启动参数 `-UITestResetOnboarding`。
+
+### 删掉 `.task` 远远不够：两层都在抢权限
+
+写 PRD 时我预判「最大风险在 UI 测试辅助方法」。猜错了方向，但猜对了会卡住——
+卡了两轮全量测试，根因分两层，都不在我预判的地方。
+
+**第一层：`ScopeCatalogStore.init` 在要权限。** 删掉 `.task` 之后系统框照样抢在
+`PermissionView` 前面弹出来。根因是任务 A 留下的代码：`PhotoLibraryObserver.init` 调
+`PHPhotoLibrary.shared().register(self)`，而 **`PHPhotoLibrary.shared()` 本身**在
+`.notDetermined` 状态下就会弹框——不需要 `requestAuthorization`，碰一下就够了。
+`ScopeCatalogStore` 是 `App` 上的 `@State`，启动即构造，于是一个 `init` 推翻了
+整个刻意设计的权限时机。
+
+改法：拆出幂等的 `startObservingLibrary()`，`ContentView` 在 `hasAccess` 变真时才调。
+两个 ViewModel 的 observer 不用动——那两个页面只在授权后才存在。
+补了 `creatingTheStoreDoesNotRegisterALibraryObserver` 兜底，因为症状离病因太远。
+
+**第二层：XCUITest 自己把框点掉了。** 第一层修完，后面的用例全绿了，但整轮**第一个**
+用例还是失败。原因是 XCUITest 在合成「点击 `permission.allow`」这个动作的**过程中**
+会重新检查中断元素，于是它看到了刚被这次点击唤起的系统框，交给默认处理器点了「不允许」。
+我原来的代码是点完按钮才去 SpringBoard 找授权键——那时候框已经被拒掉了。
+
+改法：在点击**之前**装 `addUIInterruptionMonitor` 自己接管，monitor 优先级高于默认处理器。
+
+**第三层：monitor 得有人「碰一下 App」才会触发。** 装了 monitor 之后全量过了，
+但单独跑 `PhotoPermissionUITests` 时第一个用例仍然失败——而且失败形态变了：
+权限明明授予成功，App 却 60 秒不出 TabView。
+
+对比两份日志才看明白：全量那轮日志里有 `Invoking UI interruption monitors`，
+单独那轮没有。XCUITest 的 interruption monitor **只在与 App 交互时才运行**，
+不会自己轮询。全量那轮是因为 `launchQuickCull` 后面紧跟着别的操作才碰巧触发了；
+而 `testGrantingPhotoAccessDismissesPermissionGate` 启动后只有断言、不碰 App，
+monitor 就永远没机会跑，于是退回到我的轮询循环直接点 SpringBoard——
+框是答了，但 App 还在后台，没处理这个结果。
+
+改法两条：
+1. 点完 `permission.allow` 后主动「碰一下」App，给 monitor 运行的机会。
+   用的是顶边坐标点击（`dy: 0.02`），**不是 `app.tap()`**——后者点在正中间，
+   会把某些用例特意留着的手势浮层给关掉。
+2. 轮询分支兜底：直接点 SpringBoard 之后如果 TabView 没出来，`app.activate()`
+   把 App 拉回前台，让 `ContentView` 的 `willEnterForeground` 重新读一次权限状态。
+
+### 读这类失败日志的方法
+
+三层根因，每一层的表面现象都极具误导性：
+
+- 第一轮：「一大片 skip + 最后一个 suite 失败」。我一开始盯着最后那个失败的用例查，
+  方向全偏了。真凶在**第一个 skip 的用例**里——模拟器的权限状态跨用例保留，
+  第一个用例被拒之后，后面每个都跟着 skip。
+- 第二轮：只剩第一个用例失败，后面全过。**后面全过不能证明问题解决了**——
+  一旦权限被授予，后续用例根本见不到弹框。
+- 第三轮：全量 TEST SUCCEEDED，但**本任务最核心的那条用例被 skip 了**
+  （跑到它时权限已被前面的套件授予）。全绿不等于覆盖到了，得单独跑一遍才算数。
+  而单独跑，就暴露了第三层。
+
+经验：
+1. UI 测试里凡是涉及系统权限的失败，一律从**整轮第一个**异常用例的 trace 读起，
+   搜 `Default interruption handler attempting to dismiss alert`。
+2. 验证「首次启动」类改动，必须在干净设备上**单独**跑那条用例。
+   混在全量里跑，它大概率会被前面的用例破坏掉前置条件而 skip 掉。
+3. 判断 monitor 有没有生效，搜 `Invoking UI interruption monitors`——
+   没有这行就是没触发，而不是「触发了但没匹配上」。
+
+### 复查发现
+
+`trellis-check` 报了 3 处真问题，都已修：
+
+1. 新增的 `creatingTheStoreDoesNotRegisterALibraryObserver` 插错了位置，
+   顶走了 `invalidateBumpsTheGeneration` 的文档注释。插入时没注意下一个测试已有注释。
+2. **照片页的双击收藏没加浮层守卫**。单击加了、双击漏了——浮层还在时双击会直接收藏
+   一张用户还没看清的照片。视频页没有双击收藏，本就不受影响。
+3. `dismissGestureHintIfPresent` 只等 3 秒，而浮层要等照片页加载完才出现，
+   干净模拟器首次扫描可能超过 10 秒。慢一点就会「没等到浮层就返回」，
+   于是用例自己的第一次点击被浮层吃掉。改成轮询到 `startupTimeout`
+   （空库和权限门会提前返回，不拖慢 skip 的情况）。这是个潜伏的偶发失败源。
+
+还有一条**我写错的 spec 被实验推翻了**：我在 quality-guidelines 里写「退回直接点
+SpringBoard 后要 `app.activate()` 把 App 拉回前台」。复查试了，加上反而**破坏授权**——
+立刻 activate 会让 App 处理不了授权结果，TabView 永远不出。
+正确顺序是：点 SpringBoard → 等 TabView → 只有等超时了才 `activate()` 兜底。
+spec 已按实验结果改正。教训：那条规则是我从「App 在后台可能没处理」这个推测直接写成的，
+没验证。写进 spec 的东西得是验过的，否则下一个人会照着它踩坑。
+
+另外修正了 `OnboardingFlags` 的一句注释——原文说这个标志位「应该跟着用户到新手机」，
+但普通 `UserDefaults` 不跨设备同步。PRD 第 16.1 条写的就是「以本机标志位记录」，
+行为本身没错，错的是注释。
+
+### 已知未覆盖
+
+- **AC2「点击任意处」实际只在照片卡片范围内成立。** 浮层 `allowsHitTesting(false)`，
+  关闭路径挂在卡片手势上，所以点进度条、底部栏、工具栏不会关浮层（底下的控件照常响应）。
+  这是「浮层不吃触摸」换来的代价，改成可命中就会威胁 AC3。维持现状。
+- AC5（冷启动不再出现）只有单测 `theFlagSurvivesARelaunch` 覆盖，没有 UI 级测试——
+  `-UITestResetOnboarding` 用的是内存存储，UI 层没法验证真正的跨启动持久化。
+- AC7（空库不出浮层）靠 `showsGestureHint` 里的 `session.totalCount > 0` 保证，
+  代码上成立，但没有自动化测试。
+
+### Status
+
+[DONE] 全量 227 单测 + 38 UI 通过，复查 3 项已修

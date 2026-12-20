@@ -95,6 +95,42 @@ and re-run with a distinct `DEVICE_NAME`.
   photos — poisoning every later test in the same run. Cover those paths with unit tests against a
   fake deleter instead, and say so in the task's PRD.
 
+### Required: answer the photo-permission alert with your own interruption monitor
+
+The one permission prompt that must be UI-tested is the photo access gate itself, since the whole
+point is that `PermissionView` is seen before it. Three rules make that reliable; skipping any one
+costs a full test run to rediscover.
+
+1. **Install `addUIInterruptionMonitor` before the tap that raises the alert.** XCUITest re-checks
+   for interrupting elements *while synthesizing* a tap, so the alert raised by tapping
+   `permission.allow` is seen mid-tap. With no monitor of your own, the default handler answers it
+   by choosing **不允许**, and simulator privacy state outlives the app — every later test in the
+   run then skips with "Photo access is denied on this simulator."
+2. **Interact with the app once after the tap, or the monitor never runs.** Monitors fire only on
+   interaction with the *app*; they do not poll. A test that launches and then only asserts never
+   interacts, so its monitor sits unused. Poke the app with a coordinate tap on the top edge
+   (`dx: 0.5, dy: 0.02`) — not `app.tap()`, which lands mid-screen and dismisses the first-run
+   gesture hint that some tests need left up.
+3. **Do not `app.activate()` eagerly after tapping SpringBoard.** Answering the alert through
+   `XCUIApplication(bundleIdentifier: "com.apple.springboard")` normally works on its own, and
+   activating the app right away *prevents* it from processing the authorization — the tab bar
+   then never appears. Verified by experiment. Keep the ordering: tap SpringBoard, wait for the
+   tab bar, and only call `app.activate()` as a last resort if that wait times out.
+
+**Verify a first-launch change by running its test alone on an erased device.** In a full run the
+permission test is reached after other suites have already granted access, so it skips itself and
+the suite still reports TEST SUCCEEDED — green without having covered the thing under change:
+
+```bash
+DEVICE_NAME=QuickCull-Onboarding ./Scripts/run-tests.sh \
+  -only-testing:QuickCullUITests/PhotoPermissionUITests
+```
+
+**Reading the logs**: `Invoking UI interruption monitors` present means a monitor ran; absent means
+none fired at all (not that one fired and failed to match). `Default interruption handler
+attempting to dismiss alert by tapping "不允许"` names the exact moment a run was poisoned.
+
+
 ---
 
 ## Code Review Checklist

@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// Bottom strip shared by the photo and video pages: tags for the current item, a one-line gesture
-/// hint, and the button that opens the clean-up scope sheet.
+/// Bottom strip shared by the photo and video pages: tags for the current item, and the button
+/// that opens the clean-up scope sheet.
+///
+/// There is no gesture hint line here any more. It went unread on the first photo — attention is
+/// on the picture, not the caption — and then took up space forever once the swipes were learned.
+/// `GestureHintOverlay` teaches them once instead (PRD section 16.1).
 struct CullBottomBar: View {
     let identifier: String?
     let tagStore: TagStore
-    /// Gesture hint line. nil hides it, for states with nothing to swipe.
-    let hint: String?
     /// Name of the current clean-up scope, such as 所有照片 or an album title.
     let scopeTitle: String
     let onScopeTap: () -> Void
@@ -20,12 +22,6 @@ struct CullBottomBar: View {
                     onRemoveTag: { tagStore.remove($0, from: identifier) }
                 )
                 .id(identifier)
-            }
-
-            if let hint {
-                Text(hint)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
 
             Button(action: onScopeTap) {

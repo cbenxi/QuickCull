@@ -113,3 +113,52 @@ guarantees it — otherwise the next reader adds a case for a constant that does
 > authorization, and `xcrun simctl privacy grant` does not survive the reinstall that `xcodebuild
 > test` performs, so every fetch returns empty — indistinguishable from "this collection does not
 > exist". Check the SDK headers instead, or verify in the running app.
+
+### Common Mistake: a store registers a library observer in its initializer
+
+**Symptom**: the system photo-permission alert appears the instant the app launches, before the
+in-app explanation screen gets to render. In UI tests the damage is worse and well disguised:
+XCUITest's default interruption handler answers the unexpected alert by tapping **不允许**, the
+simulator remembers that denial, and every subsequent test in the run skips with "Photo access is
+denied on this simulator" — a wall of skips whose first cause is many tests earlier.
+
+**Cause**: `PHPhotoLibrary.shared()` is not a passive accessor. Touching it on a library whose
+status is `.notDetermined` raises the system prompt on its own — no `requestAuthorization` call
+needed. `PhotoLibraryObserver.init` calls `PHPhotoLibrary.shared().register(self)`, so any object
+that builds an observer in its own `init` asks for permission as a side effect. `ScopeCatalogStore`
+is a `@State` on the `App`, i.e. constructed during launch, which is how one `init` defeated the
+whole deliberate permission-timing design.
+
+**Fix / Required pattern**: Stores built at launch must not reach for the photo library in `init`.
+Split registration into an explicit idempotent call and make the access gate invoke it:
+
+```swift
+func startObservingLibrary() {
+    guard observesLibrary, libraryObserver == nil else { return }
+    libraryObserver = PhotoLibraryObserver { [weak self] _ in
+        Task { @MainActor in self?.invalidate() }
+    }
+}
+
+// ContentView
+.onChange(of: permissionManager.hasAccess, initial: true) { _, hasAccess in
+    guard hasAccess else { return }
+    catalogStore.startObservingLibrary()
+}
+```
+
+Observers owned by a cleanup page's view model are fine as they are: that page only exists after
+access was granted.
+
+**Guard it with a test**, because the symptom is far from the cause:
+
+```swift
+@Test func creatingTheStoreDoesNotRegisterALibraryObserver() {
+    #expect(ScopeCatalogStore().isObservingLibrary == false)
+}
+```
+
+**Reading the failure next time**: when a UI run shows many skips and only the last suite fails,
+read the *first* skipped test's trace, not the failing one. The line `Default interruption handler
+attempting to dismiss alert by tapping "不允许"` names the real culprit.
+

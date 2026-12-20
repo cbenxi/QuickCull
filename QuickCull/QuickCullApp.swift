@@ -20,6 +20,10 @@ struct QuickCullApp: App {
     @State private var deletionQuota = DeletionQuota(
         userDefaults: ProcessInfo.processInfo.arguments.contains(QuickCullApp.inMemoryQuotaArgument) ? nil : .standard
     )
+    /// One set of first-run flags: the gesture hint is shown once across both pages.
+    @State private var onboardingFlags = OnboardingFlags(
+        userDefaults: ProcessInfo.processInfo.arguments.contains(QuickCullApp.resetOnboardingArgument) ? nil : .standard
+    )
     /// Both sessions share one store: they own separate records inside a single progress file.
     @State private var progressStore: CullProgressStoring
     /// Both pages share one catalog, so switching tabs does not recount the library.
@@ -38,6 +42,8 @@ struct QuickCullApp: App {
     static let inMemoryProgressArgument = "-UITestInMemoryProgress"
     /// Launch argument used by UI tests so each launch starts with the full free allowance.
     static let inMemoryQuotaArgument = "-UITestInMemoryQuota"
+    /// Launch argument used by UI tests so each launch behaves as a first run.
+    static let resetOnboardingArgument = "-UITestResetOnboarding"
 
     /// Falls back to an in-memory store when Application Support is unreachable: the app still
     /// works, it just does not keep progress across launches.
@@ -57,13 +63,13 @@ struct QuickCullApp: App {
                 tagStore: tagStore,
                 progressStore: progressStore,
                 catalogStore: catalogStore,
-                deletionQuota: deletionQuota
+                deletionQuota: deletionQuota,
+                onboardingFlags: onboardingFlags
             )
-            .task {
-                if permissionManager.authorizationStatus == .notDetermined {
-                    await permissionManager.requestAuthorization()
-                }
-            }
+            // No photo request here, deliberately. iOS grants exactly one chance at the system
+            // prompt, and asking before the user has seen anything spends it on a stranger. The
+            // request now comes from PermissionView, after the app has said what it wants access
+            // for (PRD section 16.1, section 12).
         }
     }
 }

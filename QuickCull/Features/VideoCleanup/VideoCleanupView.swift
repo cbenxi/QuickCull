@@ -8,6 +8,7 @@ struct VideoCleanupView: View {
     let progressStore: CullProgressStoring?
     let catalogStore: ScopeCatalogStore
     let deletionQuota: DeletionQuota
+    let onboardingFlags: OnboardingFlags
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var viewModel: VideoCleanupViewModel?
     @State private var isFullscreen = false
@@ -28,6 +29,12 @@ struct VideoCleanupView: View {
                     ProgressView("正在加载视频…")
                         .foregroundStyle(.white)
                 }
+            }
+
+            // Same flag as the photo page: the swipes are identical, so seeing it on either page
+            // counts for both (R6).
+            if showsGestureHint {
+                GestureHintOverlay()
             }
         }
         .toolbar(chrome.showsNavigationBar ? .automatic : .hidden, for: .navigationBar)
@@ -125,6 +132,19 @@ struct VideoCleanupView: View {
         )
     }
 
+    private func dismissGestureHint() {
+        guard !onboardingFlags.hasSeenGestureHint else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            onboardingFlags.markGestureHintSeen()
+        }
+    }
+
+    /// Only over a loaded page that actually has a video on it.
+    private var showsGestureHint: Bool {
+        guard let viewModel, viewModel.isLoaded else { return false }
+        return !onboardingFlags.hasSeenGestureHint && session.totalCount > 0
+    }
+
     @ViewBuilder
     private func videoContent(vm: VideoCleanupViewModel) -> some View {
         VStack(spacing: 0) {
@@ -136,6 +156,9 @@ struct VideoCleanupView: View {
                 VideoPlayerView(asset: asset, isPlaying: $isPlaying)
                     .id(asset.localIdentifier)
                     .onSwipeGesture { direction in
+                        // The swipe both dismisses the hint and counts: the overlay takes no
+                        // touches, so this fires either way (AC3).
+                        dismissGestureHint()
                         isPlaying = false
                         vm.handleSwipe(direction)
                         // Auto-play next video
@@ -144,6 +167,12 @@ struct VideoCleanupView: View {
                         }
                     }
                     .onTapGesture {
+                        // While the hint is up, a tap only dismisses it rather than also hiding
+                        // the chrome the user has not looked at yet.
+                        guard onboardingFlags.hasSeenGestureHint else {
+                            dismissGestureHint()
+                            return
+                        }
                         withAnimation(.easeInOut(duration: 0.2)) {
                             isFullscreen.toggle()
                         }
@@ -154,7 +183,6 @@ struct VideoCleanupView: View {
                 CullBottomBar(
                     identifier: session.currentIdentifier,
                     tagStore: tagStore,
-                    hint: "左右滑删除 · 上下滑保留 · 点击画面隐藏控制",
                     scopeTitle: scopeTitle,
                     onScopeTap: { showScopeSelection = true }
                 )
@@ -172,7 +200,6 @@ struct VideoCleanupView: View {
             CullBottomBar(
                 identifier: nil,
                 tagStore: tagStore,
-                hint: nil,
                 scopeTitle: scopeTitle,
                 onScopeTap: { showScopeSelection = true }
             )
