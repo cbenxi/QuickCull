@@ -3,7 +3,7 @@
   "name": "free-quota-display",
   "title": "待删除 Sheet 常驻免费额度显示",
   "description": "按 PRD 第 16 节第 8 条，在待删除 Sheet 底部常驻显示剩余免费额度（免费额度 150 张）。额度照常计数和提示，首个版本不启用收费闸门，达到上限后不拦截删除。不做内购流程、不做 StoreKit 接入、不做服务端。",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "caobenxi",
   "assignee": "caobenxi",
   "createdAt": "2026-12-20",
-  "completedAt": null,
+  "completedAt": "2026-12-20",
   "branch": "feature/library-change-refresh",
   "base_branch": "main",
   "worktree_path": null,
@@ -22,5 +22,7 @@
   "parent": null,
   "relatedFiles": [],
   "notes": "",
-  "meta": {}
+  "meta": {
+    "commit": "0568c76"
+  }
 }
