@@ -46,6 +46,11 @@ The script creates (or reuses) a dedicated simulator, erases it, seeds photos, a
 tests. Unit tests are Swift Testing (`@Test`); UI tests are XCTest and go through
 `launchQuickCull()` in [UITestSupport.swift](../../../QuickCullUITests/UITestSupport.swift).
 
+It also prunes `build/TestResults-*.xcresult` before each run, keeping the newest `KEEP_RESULTS`
+(default 5, `KEEP_RESULTS=0` to disable). These bundles are a few megabytes each and used to
+accumulate forever — 149 of them once filled the disk and stopped the suite from running at all.
+If you need to keep a bundle for longer, copy it out of `build/` or raise `KEEP_RESULTS`.
+
 ### Required: give each worktree its own simulator via `DEVICE_NAME`
 
 **What**: when more than one worktree or session may run tests on this machine, pass a distinct

@@ -13,6 +13,10 @@ cd "$ROOT"
 
 DEVICE_NAME="${DEVICE_NAME:-QuickCull-Tests}"
 PHOTO_COUNT="${PHOTO_COUNT:-8}"
+# How many result bundles to keep, including the one this run is about to write.
+# Each bundle is a few megabytes and nothing ever deleted them, so they used to grow without
+# bound — 149 of them once filled the disk and stopped the suite from running at all.
+KEEP_RESULTS="${KEEP_RESULTS:-5}"
 PROJECT="QuickCullApp.xcodeproj"
 SCHEME="QuickCull"
 DERIVED="build/DerivedData"
@@ -56,7 +60,29 @@ for attempt in $(seq 1 10); do
     sleep 5
 done
 
-# 4. Run the suite.
+# 4. Prune old result bundles, keeping the newest KEEP_RESULTS-1 so that this run's bundle
+# brings the total to KEEP_RESULTS. Names are timestamped, so a plain sort is chronological.
+# Deliberately narrow: only directories directly under build/ whose name matches the exact
+# pattern this script writes, never a recursive find or a wildcard rm.
+RESULT_DIR="build"
+if [ "$KEEP_RESULTS" -gt 0 ]; then
+    shopt -s nullglob
+    existing=("$RESULT_DIR"/TestResults-*.xcresult)
+    shopt -u nullglob
+    if [ "${#existing[@]}" -gt 0 ]; then
+        # Sorting the array keeps the newest last; drop everything before the tail we keep.
+        IFS=$'\n' sorted=($(printf '%s\n' "${existing[@]}" | sort)); unset IFS
+        prune_count=$(( ${#sorted[@]} - KEEP_RESULTS + 1 ))
+        if [ "$prune_count" -gt 0 ]; then
+            log "Pruning $prune_count old result bundle(s), keeping $((KEEP_RESULTS - 1)) plus this run's"
+            for (( i = 0; i < prune_count; i++ )); do
+                rm -rf "${sorted[$i]}"
+            done
+        fi
+    fi
+fi
+
+# 5. Run the suite.
 log "Running tests on $DEVICE_NAME ($UDID)"
 xcodebuild test \
     -project "$PROJECT" \
