@@ -54,7 +54,7 @@ final class ScopeSwitchUITests: XCTestCase {
         }
         firstScope.tap()
         XCTAssertTrue(app.navigationBars["选择清理范围"].waitForExistence(timeout: 5))
-        app.buttons["所有照片"].firstMatch.tap()
+        button(app, "scope.row.allPhotos").tap()
 
         XCTAssertTrue(alert.waitForExistence(timeout: 5), "No confirmation appeared before clearing marks")
         alert.buttons["取消"].tap()
@@ -69,7 +69,7 @@ final class ScopeSwitchUITests: XCTestCase {
         }
         secondScope.tap()
         XCTAssertTrue(app.navigationBars["选择清理范围"].waitForExistence(timeout: 5))
-        app.buttons["所有照片"].firstMatch.tap()
+        button(app, "scope.row.allPhotos").tap()
 
         XCTAssertTrue(alert.waitForExistence(timeout: 5), "No confirmation appeared on the second attempt")
         alert.buttons["继续"].tap()
@@ -99,7 +99,7 @@ final class ScopeSwitchUITests: XCTestCase {
             app.navigationBars["选择清理范围"].waitForExistence(timeout: 5),
             "The scope selection sheet did not open from the video page"
         )
-        XCTAssertTrue(app.buttons["所有视频"].firstMatch.exists)
-        XCTAssertFalse(app.buttons["所有照片"].firstMatch.exists, "The video sheet offers photo-only scopes")
+        XCTAssertTrue(button(app, "scope.row.allVideos").exists)
+        XCTAssertFalse(button(app, "scope.row.allPhotos").exists, "The video sheet offers photo-only scopes")
     }
 }

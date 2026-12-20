@@ -130,3 +130,130 @@ Scripts/run-tests.sh 的 simctl addmedia 加了最多 10 次、间隔 5 秒的�
 ### Status
 
 [OK] **Completed**
+
+---
+
+## Session 4: 清理范围 Sheet 重构（排序 + 年份 + 四段列表）
+
+**Date**: 2026-12-20
+**Task**: `.trellis/tasks/12-20-scope-sheet-redesign`
+**Branch**: `feature/library-change-refresh`（未开 worktree，三任务串行）
+
+### 任务拆分
+
+PRD 第 16 节剩余 5 条未实现需求拆为三个任务：
+
+| 任务 | 覆盖 | 规划 |
+|---|---|---|
+| `12-20-scope-sheet-redesign` | 第 2、7、9 条 | prd + design + implement |
+| `12-20-free-quota-display` | 第 8 条 | PRD-only |
+| `12-20-onboarding-gesture-permission` | 第 1 条 | PRD-only |
+
+第 2、7、9 条合为一个任务，因为它们在同一块 UI 上且共享同一次资产遍历：排序控件在 Sheet 顶部，
+年份是列表第二段，年份张数与相册张数来自同一次统计。拆开会让同一文件被改三遍，统计逻辑无处安放。
+
+本次只做任务 A。
+
+### 交付
+
+- `CullScope.Kind` 加 `.year` + 可选 `year` 字段。老进度文件无此键解为 nil，且其 `kind` 不可能是
+  `.year`，故无需迁移代码。
+- `PhotoLibraryService`：`albums` 拆为 `userAlbums` / `systemAlbums`；新增
+  `fetchAssets(inYear:mediaType:sortOrder:calendar:)`，用半开区间谓词。
+- 新增 `ScopeCatalog` + `ScopeCatalogStore`：年份一次遍历归类，相册张数按页媒体类型计，
+  空相册丢弃，两页共用缓存，`PhotoLibraryObserver` 变化时整体失效。
+- `CullProgressRestorer`：抽出 `fetchResult(for:kind:sortOrder:)`，冷启动恢复与排序切换共用。
+- `CullSession.applySortOrder(_:assets:)`：**不走 `applyScope`**（它第一行就 `reset()`）。
+  走 `replaceAssets` → `reconcile`，标记全存活、undo 的 index 重映射、位置按标识符找回。
+- Sheet 重写：顶部 `Picker(.segmented)` 在 `List` 之外，四段列表，每行带张数，
+  系统相册 `DisclosureGroup` 默认折叠，选中行打勾 + `ScrollViewReader` 定位。
+
+### 设计取舍
+
+**排序切换不关闭 Sheet**。切完顺手再选范围是常见操作，强制关闭会让用户重开。
+
+**当前范围落在系统相册时，该段初始展开**。`scrollTo` 够不到不在视图树里的行，折叠会让滚动静默失效。
+
+**统计同步构建**，不做异步加载态——几万张在 Sheet 呈现动画期间能完成，异步会换来「先空后填」的闪烁。
+
+**删掉了从未渲染的 `@State selectedScope`**。原实现赋值后立即 `dismiss()`，用户无从得知当前范围，
+这正是 PRD 第 9 条点名的缺陷。
+
+### 顺带修复
+
+`fetchAssets(in:mediaType:)` 的 `mediaType` 为 nil 时不加谓词，照片页因此把相册里的视频也算进去。
+现在照片页显式传 `.image`，与年份统计口径一致。
+
+### 调试教训：PhotoKit 没有「最近删除」这个 subtype
+
+PRD 第 9 条要求过滤「最近删除」和「已隐藏」。照着写 `.smartAlbumRecentlyDeleted` 直接编译失败——
+公开 SDK 的 21 个 SmartAlbum subtype（200–220）里**没有**它，PhotoKit 根本不从
+`fetchAssetCollections` 返回该相册。需求由 API 本身满足，不需要代码。
+
+我在这上面绕了弯路：先写了个探针测试想枚举模拟器上的真实相册，结果 `auth=0`、`allPhotos=0`。
+原因是单测 target 的宿主没有照片授权，而 `xcrun simctl privacy grant` 在 `xcodebuild test`
+重装 App 时被清掉，`test-without-building` 也救不回来。**判断 PhotoKit 行为不要从单测 target 验证**，
+查 SDK 头文件或在运行的 App 里看。探针已删除。
+
+已写入 `spec/backend/database-guidelines.md`（该文件原为空模板，本次填入 PhotoKit 数据层约定：
+一次遍历不逐组查询、计数用 `count` 不用 `estimatedAssetCount`、按页必传 mediaType、
+持久化格式只加可选字段）。
+
+### 测试
+
+全量 `Scripts/run-tests.sh` 一次通过：**200 单测 + 28 UI 测试**，零失败。
+
+新增单测：`ScopeCatalogTests`（年份倒序、张数不超总数、日历一致性、相册过滤、缓存分页与失效）、
+`SortOrderTests`（排序值、标记/undo/位置保全、反序 reconcile、持久化、`.year` 编解码）、
+`CullProgressRestorerTests` 补 `.year` 分支与 `fetchResult` 的 nil 路径。
+
+新增 UI 测试 3 项（`ScopeSheetUITests`）：排序切换不关 Sheet、当前范围打勾、行显示张数。
+年份段与相册段的具体内容不写 UI 测试——依赖模拟器照片库构成，断言不稳。
+
+既有 `ScopeSwitchUITests` 的 `app.buttons["所有照片"]` 按文本定位已失效（行文案现在带张数），
+改为按 `scope.row.allPhotos` 标识符定位。
+
+### 顺带澄清：session-persistence 的 F2
+
+该任务遗留的「全量 UI 测试未在干净环境验证」本次一并解决——本轮全量跑的就是干净独占环境，
+18 项既有 UI 测试全绿。
+
+### 未做
+
+- 按文件大小 / 随机排序（PRD 第 2 条明确排除）。
+- 起止日期范围选择器（第 7 条明确排除）。
+- AC17（缓存命中）、AC18（缓存失效）需人工在设备上验证，自动化需注入计数器，成本高于收益。
+
+### trellis-check 复查
+
+报告 7 条，5 条属实已修，1 条已修但属设计约束，1 条误报。详见 implement.md 的处理表。
+
+值得记下的两条：
+
+**滚动定位本来是坏的，而测试看不出来。** `scrollTo` 在 catalog 载入前就跑了——父视图的
+`onAppear` 晚于子 `List` 的 `onAppear`，且 `@State` 赋值要到下一个 transaction 才生效。
+年份行、相册行那时都还不在视图树里，`scrollTo` 找不到目标就静默放弃，不报错不打日志。
+唯独「所有照片」行在首帧就存在，所以我那条只覆盖它的 UI 测试一路绿灯。
+修法：`load()` 挪进 `List` 的 `onAppear`，滚动用 `DispatchQueue.main.async` 推迟一轮。
+
+**`accessibilityIdentifier` 的坑又踩了一次，这次在 `DisclosureGroup` 上。** spec 里明明写着
+「不要加在含交互子元素的容器上」，我还是把 `scope.systemAlbums.toggle` 挂在了整个
+`DisclosureGroup` 上，里面是一堆 `Button`。而且系统相册段当时没有 UI 测试，所以没被发现。
+补了 `testSystemAlbumsExpandToReachableRows`：先断言折叠态下相册行数为 0，展开后断言 > 0。
+这条测试如果标识符挂错就会失败。
+
+顺带发现分段 `Picker` 的标识符两处都挂不上去——挂 `Picker` 会折叠 segment，挂内部 `Text`
+够不到真正渲染的 segment 控件。这是 SwiftUI 的固有约束，UI 测试只能按 label 定位，
+已在代码与测试里都写明原因，避免下次有人「修正」它。
+
+误报那条（#7：`fetchResult` 对 `.allPhotos`/`.allVideos` 忽略 `kind`，建议归一）没有采纳：
+`CullProgressRestorerTests.swift:69` 的既有测试明确断言照片页可以持有 allVideos 范围，
+按建议改会让它失败。复查意见不是都对，照单全收会弄坏东西。
+
+### 复查后
+
+全量重跑：**202 单测 + 29 UI 测试**全绿。
+
+### Status
+
+[OK] **Completed**（代码与测试完成；五项人工验证未执行，见 implement.md）

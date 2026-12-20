@@ -102,13 +102,90 @@ ZStack {
 ```
 
 The same applies to any `VStack`/`HStack`/`ZStack` wrapper whose only purpose is to be findable by
-a test.
+a test. `DisclosureGroup` counts too: putting the identifier on the group hides every row inside
+it. Hang it on the group's `label:` instead.
+
+```swift
+// Right — the label carries the id, the rows stay reachable.
+DisclosureGroup(isExpanded: $isExpanded) {
+    ForEach(albums) { albumRow($0) }
+} label: {
+    Text("系统相册").accessibilityIdentifier("scope.systemAlbums.toggle")
+}
+```
+
+### Don't: expect an identifier to reach a segmented `Picker`'s segments
+
+A segmented `Picker` renders its own segment controls. An `accessibilityIdentifier` on the `Picker`
+collapses them into one element, and one on the `Text` inside the `ForEach` never reaches the
+rendered segment — the test then finds neither.
+
+Query segments by their label, and say why at both the view and the test:
+
+```swift
+// ScopeSelectionSheet.sortPicker carries no identifiers, by necessity.
+let oldestFirst = app.buttons["最旧优先"].firstMatch
+```
+
+This is the one sanctioned exception to "never locate by displayed text". Everywhere else, an
+identifier works and is required.
 
 ---
 
 ## Common Mistakes
 
 <!-- Component-related mistakes your team has made -->
+
+### Common Mistake: scrolling to a row before the data that creates it exists
+
+**Symptom**: `ScrollViewProxy.scrollTo` silently does nothing for most targets. The one row that
+renders before data arrives appears to work, so a UI test covering only that row passes.
+
+**Cause**: Two mistakes compound. A `load()` on a parent view runs *after* the child `List`'s
+`onAppear`, and even when the order is right, the `@State` it assigns is applied in a later
+transaction. Either way `scrollTo` runs against a view tree that holds only the rows present at
+first render, finds nothing, and is never retried. A collapsed `DisclosureGroup` hides its rows
+the same way.
+
+**Fix / Required pattern**: load inside the same `onAppear` that owns the scroll, expand any
+group holding the target *before* scrolling, and defer the scroll one run loop turn:
+
+```swift
+.onAppear {
+    guard !hasLoaded else { return }
+    hasLoaded = true
+    load()                       // also sets isSystemAlbumsExpanded
+    scrollToSelection(proxy)     // DispatchQueue.main.async inside
+}
+```
+
+**Why it is easy to miss**: nothing fails. There is no error, no log, and a human scrolling by
+hand finds the row immediately.
+
+### Common Mistake: a view copies observable state, then never sees it change
+
+**Symptom**: An `@Observable` store is invalidated, but a sheet that is already open keeps showing
+the old values until it is dismissed and reopened.
+
+**Cause**: Reading a store imperatively (`catalog = store.catalog(for:))`) copies a value into
+`@State`. Nothing the view *renders* touches the store, so observation never registers it as a
+dependency, and clearing the store's cache changes nothing on screen.
+
+**Fix / Required pattern**: keep the copy — it is what stops rows from shifting under the user —
+and give the view something observable to react to. A monotonic counter bumped on every
+invalidation is enough:
+
+```swift
+// ScopeCatalogStore
+private(set) var generation = 0
+func invalidate() { photos = nil; videos = nil; generation += 1 }
+
+// The sheet
+.onChange(of: catalogStore.generation) { _, _ in load() }
+```
+
+This also closes the race where a view reads the cache after the library changed but before the
+queued invalidation runs.
 
 ### Common Mistake: Per-screen orientation flags that nothing reads
 

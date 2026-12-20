@@ -13,6 +13,7 @@ struct ContentView: View {
     let session: CullSession
     let tagStore: TagStore
     let progressStore: CullProgressStoring
+    let catalogStore: ScopeCatalogStore
     @State private var videoSession: CullSession
     @State private var selectedTab: AppTab = .photos
     @Environment(\.scenePhase) private var scenePhase
@@ -22,13 +23,15 @@ struct ContentView: View {
         photoLibraryService: PhotoLibraryService,
         session: CullSession,
         tagStore: TagStore,
-        progressStore: CullProgressStoring
+        progressStore: CullProgressStoring,
+        catalogStore: ScopeCatalogStore
     ) {
         self.permissionManager = permissionManager
         self.photoLibraryService = photoLibraryService
         self.session = session
         self.tagStore = tagStore
         self.progressStore = progressStore
+        self.catalogStore = catalogStore
         // Shares the photo page's store, writing to the video record inside the same file.
         _videoSession = State(initialValue: CullSession(kind: .videos, progressStore: progressStore))
     }
@@ -47,7 +50,8 @@ struct ContentView: View {
                             photoLibraryService: photoLibraryService,
                             permissionManager: permissionManager,
                             tagStore: tagStore,
-                            progressStore: progressStore
+                            progressStore: progressStore,
+                            catalogStore: catalogStore
                         )
                     }
 
@@ -57,7 +61,8 @@ struct ContentView: View {
                                 session: videoSession,
                                 photoLibraryService: photoLibraryService,
                                 tagStore: tagStore,
-                                progressStore: progressStore
+                                progressStore: progressStore,
+                                catalogStore: catalogStore
                             )
                         }
                     }

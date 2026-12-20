@@ -55,11 +55,20 @@ final class PhotoCleanupViewModel {
     }
 
     /// Caller must confirm first when the session holds marks, because this clears them.
-    ///
-    /// The scope sheet fetches with the default sort order, so that is what gets recorded. When the
-    /// sort switch arrives (PRD section 16.2), the chosen order travels with the fetch result here.
     func applyScope(_ assets: PHFetchResult<PHAsset>, scope: CullScope) {
-        session.applyScope(assets, scope: scope, sortOrder: .default)
+        session.applyScope(assets, scope: scope, sortOrder: session.sortOrder)
+        updateCacheWindow()
+    }
+
+    /// Re-fetches the scope already in effect under a new order, keeping every mark (PRD 16.2).
+    ///
+    /// A scope that can no longer be fetched — a deleted album — leaves the list as it is. The
+    /// order shown will be stale, but emptying the page over a sort change would be worse.
+    func applySortOrder(_ order: CullSortOrder) {
+        guard order != session.sortOrder, let scope = session.scope else { return }
+        let restorer = CullProgressRestorer(photoLibraryService: photoLibraryService)
+        let assets = restorer.fetchResult(for: scope, kind: .photos, sortOrder: order)
+        session.applySortOrder(order, assets: assets)
         updateCacheWindow()
     }
 

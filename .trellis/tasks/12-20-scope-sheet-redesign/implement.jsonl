@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "SwiftUI 组件约定与 accessibilityIdentifier 的既有教训——Sheet 重构会大量新增标识符"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "测试要求与模拟器隔离约定"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "@Observable 与状态归属约定——新增 ScopeCatalogStore 需遵循"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用既有 positionAnchors/replaceAssets/CullProgressRestorer，避免重复实现"}

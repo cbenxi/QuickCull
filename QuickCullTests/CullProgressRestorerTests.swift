@@ -151,4 +151,47 @@ struct CullProgressRestorerTests {
         #expect(outcome.scope.title == "最近项目")
         #expect(outcome.marks == ["asset-0": "delete"])
     }
+
+    // MARK: - Year scopes
+
+    @Test func aYearScopeIsRebuiltWithItsMarks() {
+        let record = makeRecord(scope: .year(2025), marks: ["asset-0": "delete"])
+        let outcome = makeRestorer().restore(record, kind: .photos)
+
+        #expect(outcome.scope.kind == .year)
+        #expect(outcome.scope.year == 2025)
+        #expect(outcome.marks == ["asset-0": "delete"])
+    }
+
+    /// A year scope with no year cannot be fetched, so it falls back like a deleted album does.
+    @Test func aYearScopeWithoutAYearFallsBack() {
+        let record = makeRecord(scope: CullScope(kind: .year, title: "2025 年", year: nil))
+        let outcome = makeRestorer().restore(record, kind: .photos)
+
+        #expect(outcome.scope == .allPhotos())
+        #expect(outcome.marks.isEmpty)
+    }
+
+    // MARK: - Rebuilding a scope for a new sort order
+
+    @Test func fetchResultRebuildsTheBuiltInScopes() {
+        let restorer = makeRestorer()
+
+        #expect(restorer.fetchResult(for: .allPhotos(), kind: .photos, sortOrder: .oldestFirst) != nil)
+        #expect(restorer.fetchResult(for: .allVideos(), kind: .videos, sortOrder: .oldestFirst) != nil)
+        #expect(restorer.fetchResult(for: .year(2025), kind: .photos, sortOrder: .oldestFirst) != nil)
+    }
+
+    /// nil tells the caller the scope is gone. A sort change keeps the list it already has rather
+    /// than emptying the page.
+    @Test func fetchResultIsNilForAScopeThatCannotBeRebuilt() {
+        let restorer = makeRestorer()
+        let deletedAlbum = CullScope.album(identifier: "nonexistent-album-identifier", title: "已删除的相册")
+        let yearlessYear = CullScope(kind: .year, title: "2025 年", year: nil)
+        let identifierlessAlbum = CullScope(kind: .album, title: "旅行", albumIdentifier: nil)
+
+        #expect(restorer.fetchResult(for: deletedAlbum, kind: .photos, sortOrder: .default) == nil)
+        #expect(restorer.fetchResult(for: yearlessYear, kind: .photos, sortOrder: .default) == nil)
+        #expect(restorer.fetchResult(for: identifierlessAlbum, kind: .photos, sortOrder: .default) == nil)
+    }
 }

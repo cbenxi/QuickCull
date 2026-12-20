@@ -281,6 +281,34 @@ final class CullSession {
         saveProgress()
     }
 
+    /// Re-orders the current scope, keeping every mark and the undo history (PRD section 16.2).
+    ///
+    /// Deliberately not routed through `applyScope`, whose first act is `reset()`. Changing the
+    /// order changes nothing about which photos are in the list or what the user decided about
+    /// them: the same identifiers come back in a different sequence. Clearing marks here would
+    /// punish the user for looking at their photos from the other end.
+    ///
+    /// `replaceAssets(with:)` does the rest, and each part of it matters here:
+    ///
+    /// - Marks are keyed by identifier, and every identifier survives a re-order, so `reconcile`
+    ///   drops none of them.
+    /// - `CullAction.index` is a position, so the undo entries must be remapped — otherwise undo
+    ///   would jump to whatever photo now sits at the old index.
+    /// - The position is recovered by identifier, so the user stays on the photo they were looking
+    ///   at rather than at the same offset into a now-different list.
+    ///
+    /// - Parameter assets: The same scope fetched again under `order`. nil keeps the current list,
+    ///   which is what a session backed by `fixedIdentifiers` does, and what happens when the scope
+    ///   can no longer be fetched — better to leave the order visually stale than to empty the page.
+    func applySortOrder(_ order: CullSortOrder, assets newAssets: PHFetchResult<PHAsset>?) {
+        sortOrder = order
+        guard let newAssets else {
+            saveProgress()
+            return
+        }
+        replaceAssets(with: newAssets)
+    }
+
     // MARK: - Position anchors
 
     /// Identifiers that pin the current position, in the order a restore should try them: the

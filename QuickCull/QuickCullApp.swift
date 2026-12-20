@@ -18,6 +18,8 @@ struct QuickCullApp: App {
     )
     /// Both sessions share one store: they own separate records inside a single progress file.
     @State private var progressStore: CullProgressStoring
+    /// Both pages share one catalog, so switching tabs does not recount the library.
+    @State private var catalogStore = ScopeCatalogStore()
     @State private var session: CullSession
 
     init() {
@@ -47,7 +49,8 @@ struct QuickCullApp: App {
                 photoLibraryService: photoLibraryService,
                 session: session,
                 tagStore: tagStore,
-                progressStore: progressStore
+                progressStore: progressStore,
+                catalogStore: catalogStore
             )
             .task {
                 if permissionManager.authorizationStatus == .notDetermined {

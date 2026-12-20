@@ -18,45 +18,62 @@ struct CullProgressRestorer {
 
     /// - Parameters:
     ///   - record: The saved record for this page, or nil when there is nothing to restore.
-    ///   - kind: Which page is being restored. Decides the default scope, and whether an album
-    ///     scope is limited to videos.
+    ///   - kind: Which page is being restored. Decides the default scope, and the media type an
+    ///     album or year scope is limited to.
     func restore(_ record: CullProgressRecord?, kind: CullSessionKind) -> Outcome {
         let sortOrder = record?.sortOrder ?? .default
-        guard let record else { return freshOutcome(kind: kind, sortOrder: sortOrder) }
-
-        switch record.scope.kind {
-        case .allPhotos:
-            return outcome(photoLibraryService.fetchAllPhotos(sortOrder: sortOrder), record, sortOrder)
-        case .allVideos:
-            return outcome(photoLibraryService.fetchAllVideos(sortOrder: sortOrder), record, sortOrder)
-        case .album:
-            guard let identifier = record.scope.albumIdentifier,
-                  let album = Self.fetchAlbum(identifier) else {
-                // The album was deleted while the app was closed. Fall back to the page's default
-                // scope and drop the marks: they belonged to a list that no longer exists.
-                return freshOutcome(kind: kind, sortOrder: sortOrder)
-            }
-            let assets = photoLibraryService.fetchAssets(
-                in: album,
-                mediaType: kind == .videos ? .video : nil,
-                sortOrder: sortOrder
-            )
-            return outcome(assets, record, sortOrder)
+        guard let record,
+              let assets = fetchResult(for: record.scope, kind: kind, sortOrder: sortOrder) else {
+            // Nothing saved, or the saved scope no longer exists — a deleted album, say. Fall back
+            // to the page's default scope and drop the marks: they belonged to a list that is gone.
+            return freshOutcome(kind: kind, sortOrder: sortOrder)
         }
-    }
-
-    private func outcome(
-        _ assets: PHFetchResult<PHAsset>,
-        _ record: CullProgressRecord,
-        _ sortOrder: CullSortOrder
-    ) -> Outcome {
-        Outcome(
+        return Outcome(
             assets: assets,
             scope: record.scope,
             sortOrder: sortOrder,
             marks: record.marks,
             positionAnchors: record.positionAnchors
         )
+    }
+
+    /// Builds the fetch result a scope stands for.
+    ///
+    /// Used both to restore a saved scope on a cold start and to re-fetch the scope already in
+    /// effect when the sort order changes — the two need exactly the same mapping from `CullScope`
+    /// to `PHFetchResult`.
+    ///
+    /// - Returns: nil when the scope cannot be rebuilt: an album that is gone, or a year scope
+    ///   whose year is missing. The caller decides what that means — a cold start falls back to the
+    ///   default scope, while a sort change keeps the list it already has.
+    func fetchResult(
+        for scope: CullScope,
+        kind: CullSessionKind,
+        sortOrder: CullSortOrder
+    ) -> PHFetchResult<PHAsset>? {
+        let mediaType: PHAssetMediaType = kind == .videos ? .video : .image
+
+        switch scope.kind {
+        case .allPhotos:
+            return photoLibraryService.fetchAllPhotos(sortOrder: sortOrder)
+        case .allVideos:
+            return photoLibraryService.fetchAllVideos(sortOrder: sortOrder)
+        case .album:
+            guard let identifier = scope.albumIdentifier,
+                  let album = Self.fetchAlbum(identifier) else { return nil }
+            return photoLibraryService.fetchAssets(
+                in: album,
+                mediaType: mediaType,
+                sortOrder: sortOrder
+            )
+        case .year:
+            guard let year = scope.year else { return nil }
+            return photoLibraryService.fetchAssets(
+                inYear: year,
+                mediaType: mediaType,
+                sortOrder: sortOrder
+            )
+        }
     }
 
     private func freshOutcome(kind: CullSessionKind, sortOrder: CullSortOrder) -> Outcome {
