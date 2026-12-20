@@ -3,7 +3,7 @@
   "name": "scope-sheet-redesign",
   "title": "清理范围 Sheet 重构：排序切换、年份筛选与四段列表",
   "description": "按 PRD 第 16 节第 2、7、9 条重构清理范围 Sheet：顶部加最新/最旧排序分段控件，列表改为媒体类型→年份→我的相册→系统相册四段，每行显示资产张数，系统相册默认折叠并过滤最近删除/已隐藏/空相册，当前范围打勾并滚动定位。年份统计与相册张数共用一次遍历并缓存，照片库变化时失效。",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "caobenxi",
   "assignee": "caobenxi",
   "createdAt": "2026-12-20",
-  "completedAt": null,
+  "completedAt": "2026-12-20",
   "branch": "feature/library-change-refresh",
   "base_branch": "main",
   "worktree_path": null,
@@ -22,5 +22,7 @@
   "parent": null,
   "relatedFiles": [],
   "notes": "",
-  "meta": {}
+  "meta": {
+    "commit": "aa19b39"
+  }
 }
