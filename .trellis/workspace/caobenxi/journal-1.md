@@ -563,3 +563,25 @@ F2 当初挂起是因为多 worktree 并发下模拟器不稳定、失败项每�
 ### Status
 
 [DONE] F2 与 S6 均完成，任务可归档
+
+## Session 8: 12-21 任务验证、上线阻断项与合并基线
+
+**Date**: 2026-12-21
+**Branch**: `feature/library-change-refresh`
+
+### 做了什么
+
+- 在 Mac 上编译并跑全量测试，验证 `a93f851` 的四项 12-21 改动。首次编译失败于测试目标两处默认参数在非隔离上下文调用 `@MainActor` 成员，改为可选参数延迟求值后通过（`190efce`）。
+- 全量结果：249 项单测 + 43 项 UI 测试全通过，1 项权限用例因模拟器已授权按设计跳过，无 Swift 6 警告残留。
+- 归档四项 12-21 任务。
+- 补齐上线阻断项（`12-21-launch-blockers`，`8b47dbf`）：生成 1024×1024 应用图标、新增 `PrivacyInfo.xcprivacy`（UserDefaults / CA92.1）、相册权限文案改为中文；编译通过、产物已核对、单测全绿，任务已归档。
+
+### 仍待完成
+
+- 手测浮层与收藏写回、`12-20-scope-sheet-redesign` 的 AC17 / AC18 人工验证。
+- `00-bootstrap-guidelines` 收尾归档。
+- 外部阻断项：签名 Team 与 Bundle ID、隐私政策 URL、截图与商店描述。
+
+### Status
+
+[DONE] 代码侧上线阻断项完成，分支合并到 main

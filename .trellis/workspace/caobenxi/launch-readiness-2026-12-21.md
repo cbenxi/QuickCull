@@ -1,13 +1,13 @@
 # QuickCull 待开发清单与上线评估
 
 **日期**：2026-12-21
-**分支**：`feature/library-change-refresh`（最新提交 `a93f851`，已推送）
-**代码规模**：QuickCull 42 个 Swift 文件、约 4,773 行；自动测试约 292 项（单测约 249、UI 测试 43）
-**注意**：当前开发机为 Windows，无 Xcode，以下「待验证」项均需在 Mac 上完成。
+**分支**：`feature/library-change-refresh`（最新提交 `ce395c8`，已推送并合并到 `main`）
+**代码规模**：QuickCull 42 个 Swift 文件、约 4,773 行；自动测试 292 项（单测 249、UI 测试 43）
+**更新（2026-12-21 晚，Mac 验证）**：已在 Mac 上编译并跑全量测试，249 单测 + 43 UI 全通过（1 项权限用例因模拟器已授权按设计跳过），无 Swift 6 警告残留；四项 12-21 任务与 `12-21-launch-blockers` 均已归档。
 
 ---
 
-## 1. 当前状态：四项 12-21 任务代码已完成，待 Mac 验证后归档
+## 1. 当前状态：四项 12-21 任务已在 Mac 验证并归档
 
 | Trellis 任务 | 内容 | 验证重点 / 已知风险 |
 |---|---|---|
@@ -18,8 +18,8 @@
 
 ## 2. Mac 验证收尾清单
 
-- [ ] 编译通过（重点：`nonisolated enum` 语法）
-- [ ] 独占跑一次全量：`./Scripts/run-tests.sh`（231 单测 + 38 UI 是 12-19 的基线，本次有新增；模拟器需独占，避免并发不稳定）
+- [x] 编译通过（重点：`nonisolated enum` 语法）——修复测试目标两处默认参数隔离错误（`190efce`）
+- [x] 独占跑一次全量：`./Scripts/run-tests.sh`——249 单测 + 43 UI（1 跳过）全通过，0 失败
 - [ ] 手测浮层：点进度条 / 底部栏 / 工具栏 / 照片外空白均只关浮层；视频页同样生效
 - [ ] 手测收藏：双击写回系统「个人收藏」；有限访问下写入失败有提示；取消收藏正常
 - [ ] 归档任务遗留的人工验证 AC17 / AC18（归档任务 `12-20-scope-sheet-redesign`）：
@@ -37,25 +37,25 @@ PRD 第 16 节其余条目均已标注「已解决 / 已实现」，无其他已
 
 ## 4. 上线评估
 
-**结论：功能已达上线质量，但离 App Store 提审还差几项必补项，现在还不能直接提交。**
+**结论：代码侧阻断项已补齐（`8b47dbf`），剩余签名、Bundle ID、隐私政策与商店物料等外部准备项。**
 
 ### 4.1 已达标的方面
 
 - **P0 / P1 功能全部落地**（PRD 第 13 节共 10 项 P0 + 10 项 P1），收藏与手势提示两处缺口已在 `a93f851` 补上。
-- **回归网完备**：约 290 项自动测试；安全删除走系统授权、撤销历史、进度持久化、有限访问不丢标记等边界均有专门用例。
+- **回归网完备**：292 项自动测试（249 单测 + 43 UI）；安全删除走系统授权、撤销历史、进度持久化、有限访问不丢标记等边界均有专门用例。
 - **隐私方向干净**：纯本地、无网络请求、无第三方 SDK、无广告；`PermissionView` 先解释后请求。
 
-### 4.2 提交前必须补齐（阻断项，仓库中目前缺失）
+### 4.2 提交前必须补齐（阻断项）
 
-1. **App 图标缺失**：`QuickCull/Assets.xcassets/AppIcon.appiconset/Contents.json` 只有槽位定义，没有任何图片文件（全仓库无 png/jpg）。App Store Connect 要求 1024×1024 图标；不补则无法提交，安装后也是空白图标。
-2. **隐私清单缺失**：全仓库没有 `PrivacyInfo.xcprivacy`。`TagStore`、`DeletionQuota`、`OnboardingFlags` 使用 `UserDefaults`，属于 Apple Required Reason API，需声明 `NSPrivacyAccessedAPICategoryUserDefaults`，理由 `CA92.1`。其余用到的 API（FileManager 建目录、Photos 框架）不在清单内。
-3. **权限说明文案语言错位**：`project.pbxproj` 中 `INFOPLIST_KEY_NSPhotoLibraryUsageDescription` 为英文，而 App UI 全为中文；中文用户会看到英文授权弹窗。应改为中文（多语言再用 `InfoPlist.strings` 本地化）。
+1. ~~**App 图标缺失**~~：已完成——`AppIcon.png`（1024×1024，RGB 不透明）。
+2. ~~**隐私清单缺失**~~：已完成——`QuickCull/PrivacyInfo.xcprivacy` 声明 `NSPrivacyAccessedAPICategoryUserDefaults` / `CA92.1`。
+3. ~~**权限说明文案语言错位**~~：已完成——Debug/Release 均为中文。
 4. **签名与 Bundle ID 未配置**：pbxproj 无 `DEVELOPMENT_TEAM`，Bundle ID 为 `com.quickcull.QuickCull`。归档前需在 Xcode 配 Team 并注册自有 Bundle ID。
 5. **隐私政策与商店物料缺失**：仓库内无隐私政策 URL、截图、商店描述、README。App Store Connect 必填隐私政策链接与隐私标签。
 
 ### 4.3 上线前建议验证（非阻断）
 
-- **四项新改动尚未编译**：本机不能跑 Xcode，需 Mac 上编译 + 全量测试（见第 2 节）。
+- ~~**四项新改动尚未编译**~~：已在 Mac 上编译 + 全量测试通过（见第 2 节）。
 - **真机大规模照片库 + iCloud 占位图**：自动化只在模拟器塞了 8 张 HEIC；PRD 14.1 的流畅性要求需真机几千张实测。
 - **iPad 声明了支持但未验证**：`TARGETED_DEVICE_FAMILY = "1,2"`，UI 测试只在 iPhone 模拟器跑。要么补 iPad 验证，要么首发只声明 iPhone。
 - **最低系统 iOS 18.0**：覆盖不到更老机型，确认是有意的取舍。
@@ -64,7 +64,7 @@ PRD 第 16 节其余条目均已标注「已解决 / 已实现」，无其他已
 
 ### 4.4 建议下一步顺序
 
-1. Mac 上编译 + 跑全量测试 + 手测，归档四项 12-21 任务与 `00-bootstrap-guidelines`。
-2. 建任务补齐 4.2 的阻断项（图标、隐私清单、权限文案为代码侧可做项；签名、隐私政策、截图需你在 Apple / 外部准备）。
+1. 手测浮层与收藏、补 AC17 / AC18 人工验证，归档 `00-bootstrap-guidelines`。
+2. 准备外部阻断项：签名 Team 与自有 Bundle ID、隐私政策 URL、截图与商店描述。
 3. TestFlight 或真机大库 smoke，确认无阻断面问题。
 4. 提交 App Store 审核。
