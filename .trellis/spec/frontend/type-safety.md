@@ -1,51 +1,51 @@
 # Type Safety
 
-> Type safety patterns in this project.
+> Swift type-safety conventions in QuickCull.
 
 ---
 
 ## Overview
 
-<!--
-Document your project's type safety conventions here.
-
-Questions to answer:
-- What type system do you use?
-- How are types organized?
-- What validation library do you use?
-- How do you handle type inference?
--->
-
-(To be filled by the team)
+Swift 5 language mode, iOS 18 deployment target, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`,
+`SWIFT_APPROACHABLE_CONCURRENCY = YES`. Types are strong value types; no third-party validation
+libraries.
 
 ---
 
-## Type Organization
+## Conventions
 
-<!-- Where types are defined, shared types vs local types -->
+### Enums for closed sets
 
-(To be filled by the team)
+Decisions, actions, scopes, sort orders and failure kinds are enums, not strings or booleans:
 
----
+```swift
+enum CullDecision: String, Codable { case keep, delete }
+enum FavoriteFailure: Equatable { case favorite, unfavorite }
+```
 
-## Validation
+When an enum is persisted and a new case may be added later, decode leniently: an unknown value
+is skipped (per-mark) or falls back to a default (e.g. `CullSortOrder`), never fails the whole
+record.
 
-<!-- Runtime validation patterns (Zod, Yup, io-ts, etc.) -->
+### `nonisolated` for pure value types used in tests
 
-(To be filled by the team)
+Under default MainActor isolation, a value type's synthesized `Equatable` conformance is
+main-actor isolated. Pure values compared with swift-testing `#expect` are marked `nonisolated`:
 
----
+```swift
+nonisolated enum FavoriteFailure: Equatable { … }
+```
 
-## Common Patterns
+### Identifiers
 
-<!-- Type utilities, generics, type guards -->
+Photo identifiers are `String` (`PHAsset.localIdentifier`). They are never user-visible and are
+persisted as strings so unknown entries can be skipped individually.
 
-(To be filled by the team)
+### Optionals over sentinels
 
----
+Absence is `nil` (no failure, no scope, no saved progress), not an empty string or `-1`.
 
-## Forbidden Patterns
+### Avoid implicit conversions
 
-<!-- any, type assertions, etc. -->
-
-(To be filled by the team)
+No `Any`, no `[String: Any]` outside UIKit/PhotoKit callbacks. Persisted JSON is modelled with
+`Codable` structs (`CullProgressFile`, `CullProgressRecord`).

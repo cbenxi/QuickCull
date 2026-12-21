@@ -1,51 +1,44 @@
 # Hook Guidelines
 
-> How hooks are used in this project.
+> SwiftUI has no hooks; this file covers the equivalents used in QuickCull: reusable view
+> modifiers, helper components and async work started from views.
 
 ---
 
 ## Overview
 
-<!--
-Document your project's hook conventions here.
-
-Questions to answer:
-- What custom hooks do you have?
-- How do you handle data fetching?
-- What are the naming conventions?
-- How do you share stateful logic?
--->
-
-(To be filled by the team)
+Reusable UI behaviour is packaged as `ViewModifier`s or small `View` helpers in `QuickCull/Shared/`
+or inside the owning feature, not as free functions sprinkled through views.
 
 ---
 
-## Custom Hook Patterns
+## Patterns
 
-<!-- How to create and structure custom hooks -->
+### View modifiers for reusable gestures/behaviour
 
-(To be filled by the team)
+```swift
+// QuickCull/Shared/SwipeGestureModifier.swift — four-direction swipe, used by photo and video pages
+content.applySwipeGesture { direction in … }
+```
+
+### Async work from a view
+
+- Long-running loads (photo library scan, image requests, favorite writes) are started from the
+  view model, guarded so they run once (`isLoaded`, `isUpdatingFavorite`), and update observable
+  state on the main actor.
+- Cancellation-sensitive work (image loading) keeps the `PHImageRequestID` and cancels the
+  previous request in `onDisappear` / on reuse (`PhotoCardView`).
+- PhotoKit callbacks that need to hop to the main actor use `Task { @MainActor in … }`.
+
+### UIKit bridges
+
+Wrap in `UIViewRepresentable` / `UIViewControllerRepresentable` with a `Coordinator` when
+delegates are needed. Keep the representable inside the feature folder that uses it.
 
 ---
 
-## Data Fetching
+## Naming
 
-<!-- How data fetching is handled (React Query, SWR, etc.) -->
-
-(To be filled by the team)
-
----
-
-## Naming Conventions
-
-<!-- Hook naming rules (use*, etc.) -->
-
-(To be filled by the team)
-
----
-
-## Common Mistakes
-
-<!-- Hook-related mistakes your team has made -->
-
-(To be filled by the team)
+- Modifier types end in `Modifier` (`SwipeGestureModifier`, `ScopeSwitchModifier`).
+- Policy helpers are plain enums/structs with pure functions (`ScopeSwitchPolicy`,
+  `VideoChromePolicy`) so they can be unit-tested without a view.

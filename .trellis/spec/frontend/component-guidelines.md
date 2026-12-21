@@ -6,41 +6,49 @@
 
 ## Overview
 
-<!--
-Document your project's component conventions here.
-
-Questions to answer:
-- What component patterns do you use?
-- How are props defined?
-- How do you handle composition?
-- What accessibility standards apply?
--->
-
-(To be filled by the team)
+SwiftUI views are small structs. A feature's screen view composes supporting views from the same
+folder and owns its `@Observable` view model via `@State`. Dependencies (stores, services) are
+passed in through initializers, never looked up globally.
 
 ---
 
 ## Component Structure
 
-<!-- Standard structure of a component file -->
+```swift
+struct SomeView: View {
+    @State private var viewModel: SomeViewModel
+    @Environment(\.dismiss) private var dismiss
 
-(To be filled by the team)
+    var body: some View {
+        VStack { … }
+    }
+}
+```
+
+- Sub-views that need their own state (image handles, animation flags) are separate `View`
+  structs in the same feature folder (`PhotoCardView`, `LivePhotoView`, `VideoPlayerView`).
+- UIKit is bridged only when SwiftUI cannot do the job, via `UIViewRepresentable` /
+  `UIViewControllerRepresentable`.
+- UI copy is Chinese, inline. Shared styling uses system colors (`.systemBackground`, `.tint`,
+  `.secondary`) rather than a custom design system.
 
 ---
 
 ## Props Conventions
 
-<!-- How props should be defined and typed -->
-
-(To be filled by the team)
+- Views take their dependencies and callbacks as `let` properties or closures
+  (`onFailure: @escaping (String) -> Void`).
+- Mutable child state is passed with `@Binding` (e.g. `LivePhotoView.isPlaying`).
+- Pure policy logic lives in plain types (`ScopeSwitchPolicy`, `VideoChromePolicy`), not inside
+  views, so it can be unit-tested.
 
 ---
 
 ## Styling Patterns
 
-<!-- How styles are applied (CSS modules, styled-components, Tailwind, etc.) -->
-
-(To be filled by the team)
+- System fonts and semantic colors; SF Symbols for icons.
+- Accessibility identifiers are dot-separated (`photo.favoriteBadge`, `scope.row.<id>`) and are the
+  only way UI tests locate elements — see below.
 
 ---
 

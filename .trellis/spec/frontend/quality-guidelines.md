@@ -6,33 +6,35 @@
 
 ## Overview
 
-<!--
-Document your project's quality standards here.
-
-Questions to answer:
-- What patterns are forbidden?
-- What linting rules do you enforce?
-- What are your testing requirements?
-- What code review standards apply?
--->
-
-(To be filled by the team)
+No linter is configured. Quality is enforced by the compiler (Swift 6 warnings are treated as
+work to clear), the full test suite in `Scripts/run-tests.sh`, and code review against these
+specs.
 
 ---
 
 ## Forbidden Patterns
 
-<!-- Patterns that should never be used and why -->
-
-(To be filled by the team)
+- Locating UI elements by displayed Chinese text in tests — use `accessibilityIdentifier`.
+- Constructing shared stores inside views or sheets.
+- Adding third-party dependencies or network calls.
+- Calling `PHPhotoLibrary.performChanges` from a `@MainActor` test (deadlocks; use a fake
+  `PhotoFavoriting` / `PhotoDeleting`).
+- Calling `@MainActor` initializers or static methods from Swift default argument values — default
+  arguments are evaluated in a nonisolated context; take an optional and resolve it in the body.
 
 ---
 
 ## Required Patterns
 
-<!-- Patterns that must always be used -->
-
-(To be filled by the team)
+- New UI flows get accessibility identifiers as they are built, not afterwards.
+- New behaviour gets a unit test; user-visible flows that involve navigation, gestures or
+  persistence get a UI test through `launchQuickCull()`.
+- UI tests must not leak state between launches: rely on the in-memory launch arguments
+  (`-UITestInMemoryTags`, `-UITestInMemoryProgress`, `-UITestInMemoryQuota`,
+  `-UITestResetOnboarding`), and use `-UITestOnboardingSuite` only when the test is about
+  persistence across launches.
+- Keep Swift 6 concurrency warnings at zero; prefer `nonisolated` on pure value types over
+  silencing warnings.
 
 ---
 
