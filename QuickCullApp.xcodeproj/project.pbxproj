@@ -402,7 +402,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = QuickCull;
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "QuickCull needs access to your photo library to help you review and clean up photos and videos.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "QuickCull 需要访问你的照片库，以便帮你快速整理、标记和清理照片和视频。";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -444,7 +444,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = QuickCull;
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "QuickCull needs access to your photo library to help you review and clean up photos and videos.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "QuickCull 需要访问你的照片库，以便帮你快速整理、标记和清理照片和视频。";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
