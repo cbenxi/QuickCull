@@ -22,10 +22,10 @@ struct DeletedIdentifiersTests {
         #expect(session.deletedIdentifiers == ["asset-1", "asset-3"])
     }
 
-    @Test func excludesFavoritedAndKeptPhotos() {
+    @Test func excludesKeptPhotos() {
         let session = makeSession()
         session.setDecision(.delete, forIdentifier: "asset-0")
-        session.setDecision(.favorited, forIdentifier: "asset-1")
+        session.setDecision(.keep, forIdentifier: "asset-1")
         session.setDecision(.keep, forIdentifier: "asset-2")
         #expect(session.deletedIdentifiers == ["asset-0"])
     }

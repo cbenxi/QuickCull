@@ -29,12 +29,6 @@ struct ScopeSwitchTests {
         #expect(ScopeSwitchPolicy.needsConfirmation(session))
     }
 
-    @Test func favoriteNeedsConfirmation() {
-        let session = makeSession()
-        session.setDecision(.favorited, forIdentifier: "asset-0")
-        #expect(ScopeSwitchPolicy.needsConfirmation(session))
-    }
-
     @Test func undoneMarkNoLongerNeedsConfirmation() {
         let session = makeSession()
         session.setDecision(.delete, forIdentifier: "asset-0")
@@ -44,13 +38,12 @@ struct ScopeSwitchTests {
 
     // MARK: - Confirmation text
 
-    @Test func messageCountsKeepsFavoritesAndDeletes() {
+    @Test func messageCountsKeepsAndDeletes() {
         let session = makeSession()
         session.setDecision(.keep, forIdentifier: "asset-0")
-        session.setDecision(.favorited, forIdentifier: "asset-1")
-        session.setDecision(.delete, forIdentifier: "asset-2")
+        session.setDecision(.delete, forIdentifier: "asset-1")
 
-        #expect(ScopeSwitchPolicy.confirmationMessage(session) == "切换范围会清空当前 3 项标记，是否继续？")
+        #expect(ScopeSwitchPolicy.confirmationMessage(session) == "切换范围会清空当前 2 项标记，是否继续？")
     }
 
     // MARK: - Applying a scope

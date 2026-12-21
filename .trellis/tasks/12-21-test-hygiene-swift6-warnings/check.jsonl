@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "复查测试改动未改变任何断言、未引入权限相关 UI 测试、符合 Swift Testing 约定"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "复查所有 completeness 守卫的测试调用都显式传参，不再读取实时授权状态；CullDecision 的解码与存储兼容性未变"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "复查弱引用解析时机变化不改变库变化回调到会话与标签存储的数据流语义"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复查没有重复实现、没有越出约定模式的自定义工具代码"}

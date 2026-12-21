@@ -5,6 +5,13 @@ import PhotosUI
 struct PhotoCardView: View {
     let asset: PHAsset
     let decision: CullDecision
+    /// Whether the system photo library marks this photo as a favorite (PRD 5.5). Passed in
+    /// rather than read from `asset`, so the badge follows the view model's observable state.
+    let isFavorite: Bool
+    /// Bumped each time the user adds a favorite, to play the heart animation. A count rather
+    /// than the flag itself: the flag also changes when the library is re-read, which should not
+    /// replay the animation.
+    let favoriteAnimationTrigger: Int
     @State private var image: UIImage?
     @State private var livePhoto: PHLivePhoto?
     @State private var isPlayingLivePhoto = false
@@ -51,8 +58,9 @@ struct PhotoCardView: View {
                     .padding(8)
                 }
 
-                // Decision overlay
-                decisionOverlay
+                // Decision and favorite badges. Independent of each other: a photo can be marked
+                // for deletion and favorited at the same time (PRD 5.5).
+                badgesOverlay
 
                 // Favorite animation
                 if showFavoriteAnimation {
@@ -60,6 +68,7 @@ struct PhotoCardView: View {
                         .font(.system(size: 80))
                         .foregroundStyle(.pink)
                         .transition(.scale.combined(with: .opacity))
+                        .accessibilityHidden(true)
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
@@ -72,6 +81,9 @@ struct PhotoCardView: View {
                 image = nil
                 loadContent(size: geometry.size)
             }
+            .onChange(of: favoriteAnimationTrigger) {
+                triggerFavoriteAnimation()
+            }
             .onDisappear {
                 cancelLoad()
             }
@@ -79,33 +91,61 @@ struct PhotoCardView: View {
     }
 
     @ViewBuilder
-    private var decisionOverlay: some View {
+    private var badgesOverlay: some View {
+        VStack {
+            HStack(alignment: .top) {
+                Spacer()
+                VStack(alignment: .trailing, spacing: 0) {
+                    if isFavorite {
+                        overlayBadge(
+                            systemName: "heart.circle.fill",
+                            color: .pink,
+                            label: "已收藏",
+                            identifier: "photo.favoriteBadge"
+                        )
+                    }
+                    decisionBadge
+                }
+            }
+            Spacer()
+        }
+    }
+
+    @ViewBuilder
+    private var decisionBadge: some View {
         switch decision {
         case .keep:
-            overlayBadge(systemName: "checkmark.circle.fill", color: .green, label: "已保留")
+            overlayBadge(
+                systemName: "checkmark.circle.fill",
+                color: .green,
+                label: "已保留",
+                identifier: "photo.decisionBadge"
+            )
         case .delete:
-            overlayBadge(systemName: "trash.circle.fill", color: .red, label: "待删除")
-        case .favorited:
-            overlayBadge(systemName: "heart.circle.fill", color: .pink, label: "已收藏")
+            overlayBadge(
+                systemName: "trash.circle.fill",
+                color: .red,
+                label: "待删除",
+                identifier: "photo.decisionBadge"
+            )
         case .undecided:
             EmptyView()
         }
     }
 
-    private func overlayBadge(systemName: String, color: Color, label: String) -> some View {
-        VStack {
-            HStack {
-                Spacer()
-                Image(systemName: systemName)
-                    .font(.title)
-                    .foregroundStyle(color)
-                    .padding(8)
-                    .accessibilityElement()
-                    .accessibilityLabel(label)
-                    .accessibilityIdentifier("photo.decisionBadge")
-            }
-            Spacer()
-        }
+    private func overlayBadge(
+        systemName: String,
+        color: Color,
+        label: String,
+        identifier: String
+    ) -> some View {
+        Image(systemName: systemName)
+            .font(.title)
+            .foregroundStyle(color)
+            .padding(8)
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityIdentifier(identifier)
     }
 
     func triggerFavoriteAnimation() {

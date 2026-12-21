@@ -48,14 +48,15 @@ final class CullSession {
     }
 
     var keepCount: Int {
-        decisions.values.filter { $0 == .keep || $0 == .favorited }.count
+        decisions.values.filter { $0 == .keep }.count
     }
 
     var deleteCount: Int {
         decisions.values.filter { $0 == .delete }.count
     }
 
-    /// Marks that a scope switch would clear: keeps, favorites, and deletes.
+    /// Marks that a scope switch would clear: keeps and deletes. Favorites are not clean-up marks —
+    /// they live in the system photo library (PRD 5.5) — so they are never counted here.
     var markCount: Int {
         keepCount + deleteCount
     }
@@ -110,8 +111,8 @@ final class CullSession {
 
         // Only setting and clearing a delete mark are undoable (PRD 5.4).
         guard decision == .delete || (previous == .delete && decision == .undecided) else {
-            // Keep and favorite changes are permanent. Drop this photo's pending undo entries so
-            // undo never restores a delete mark that this change replaced.
+            // Keep changes are permanent. Drop this photo's pending undo entries so undo never
+            // restores a delete mark that this change replaced.
             if previous != decision {
                 undoStack.removeAll { $0.assetIdentifier == identifier }
             }

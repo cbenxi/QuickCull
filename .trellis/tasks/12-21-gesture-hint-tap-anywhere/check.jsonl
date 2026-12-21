@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "复查没有在含交互子元素的容器上加 accessibilityIdentifier，也没有遮挡既有元素的查找"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "复查新增 UI 测试符合 XCTest 约定、不依赖中文文案、不把系统授权框纳入用例"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "复查 showsGestureHint / cardFrame 等派生状态在 @Observable 标志位变化时正确刷新"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "复查窗口级点击捕获器与 SwiftUI 按钮/卡片手势的冲突处理及首次交互契约一致"}

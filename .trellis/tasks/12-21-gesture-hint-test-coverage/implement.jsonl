@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "UI 测试约定：launchQuickCull、XCTSkip、首次启动类改动需在干净设备单独验证"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "UI 测试只按 accessibilityIdentifier 查找元素；cleanup.empty / gestureHint / photo.card 的查询方式"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "UserDefaults 标志位与 PhotoLibraryService 的存储约定；启动阶段触碰 PHPhotoLibrary 会触发系统授权框的既有教训"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用现有启动参数常量与 launchQuickCull 辅助方法，避免复制启动参数列表"}

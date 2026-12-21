@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "accessibilityIdentifier 不放在含交互子元素的容器上；UI 测试只按 identifier 查找元素（progress.reviewed、bottom.scope、toolbar.settings、gestureHint）"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "UI 测试约定：launchQuickCull、XCTSkip、首次启动类改动需在干净设备单独验证；不在 UI 测试里触碰系统权限框"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "OnboardingFlags 是 @Observable 共享状态；showsGestureHint 由状态派生，避免缓存副本"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用现有 dismissGestureHint/showsGestureHint 与测试辅助 waitForDisappearance，不复制关闭逻辑"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "UIKit 点击捕获器与 SwiftUI 手势/控件处于同一触摸链，需统一约定首次交互语义"}

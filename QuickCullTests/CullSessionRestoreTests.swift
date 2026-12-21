@@ -160,19 +160,36 @@ struct CullSessionRestoreTests {
     @Test func everySavedMarkKindIsRestored() {
         let session = makeSession(4)
         session.restore(
-            marks: ["asset-0": "delete", "asset-1": "keep", "asset-2": "favorited"],
+            marks: ["asset-0": "delete", "asset-1": "keep"],
             positionAnchors: ["asset-0"]
         )
 
         #expect(session.decision(forIdentifier: "asset-0") == .delete)
         #expect(session.decision(forIdentifier: "asset-1") == .keep)
-        #expect(session.decision(forIdentifier: "asset-2") == .favorited)
         #expect(session.deleteCount == 1)
-        #expect(session.keepCount == 2)
+        #expect(session.keepCount == 1)
     }
 
-    /// A value this build does not understand is skipped on its own, which is what will let
-    /// `.favorited` leave `CullDecision` without invalidating saved files.
+    /// Files written while favorites were still a clean-up decision hold `"favorited"` entries.
+    /// Favorites now live in the system photo library (PRD 5.5), so that entry is skipped on its
+    /// own and the rest of the page's marks still come back.
+    @Test func legacyFavoritedMarkIsSkippedWithoutLosingTheRest() {
+        let session = makeSession(4)
+        let survived = session.restore(
+            marks: ["asset-0": "delete", "asset-1": "keep", "asset-2": "favorited"],
+            positionAnchors: ["asset-0"]
+        )
+
+        #expect(survived)
+        #expect(session.decision(forIdentifier: "asset-0") == .delete)
+        #expect(session.decision(forIdentifier: "asset-1") == .keep)
+        #expect(session.decision(forIdentifier: "asset-2") == .undecided)
+        #expect(session.deleteCount == 1)
+        #expect(session.keepCount == 1)
+        #expect(session.markCount == 2)
+    }
+
+    /// A value this build does not understand is skipped on its own rather than failing the restore.
     @Test func unknownMarkValueIsSkippedWithoutLosingTheRest() {
         let session = makeSession(3)
         let survived = session.restore(
@@ -296,7 +313,9 @@ struct CullSessionRestoreTests {
             scope: .allPhotos(),
             sortOrder: .oldestFirst,
             marks: ["asset-0": "delete", "gone-1": "delete", "gone-2": "keep"],
-            positionAnchors: ["asset-0"]
+            positionAnchors: ["asset-0"],
+            // A complete listing: the stale marks are expected to be pruned and written back.
+            prunesSavedMarks: true
         )
 
         let record = try #require(savedRecord(store))
@@ -304,6 +323,26 @@ struct CullSessionRestoreTests {
         #expect(record.sortOrder == .oldestFirst)
         #expect(record.scope == .allPhotos())
         #expect(session.deleteCount == 1)
+    }
+
+    /// Under a complete listing the reconciled record is written back without legacy
+    /// `"favorited"` entries: favorites are not clean-up marks any more (PRD 5.5).
+    @Test func adoptRestoredDropsLegacyFavoritedMarksFromTheFile() throws {
+        let store = InMemoryCullProgressStore()
+        let session = makeSession(3, store: store)
+
+        session.adoptRestored(
+            assets: nil,
+            scope: .allPhotos(),
+            sortOrder: .default,
+            marks: ["asset-0": "delete", "asset-1": "favorited"],
+            positionAnchors: ["asset-0"],
+            // A complete listing: the write-back still runs and drops the legacy entry.
+            prunesSavedMarks: true
+        )
+
+        let record = try #require(savedRecord(store))
+        #expect(record.marks == ["asset-0": "delete"])
     }
 
     @Test func adoptRestoredKeepsUndoUnavailable() {
@@ -315,7 +354,9 @@ struct CullSessionRestoreTests {
             scope: .allPhotos(),
             sortOrder: .default,
             marks: ["asset-1": "delete"],
-            positionAnchors: ["asset-1"]
+            positionAnchors: ["asset-1"],
+            // A complete listing, the normal path; this test only cares about the undo history.
+            prunesSavedMarks: true
         )
 
         #expect(session.canUndo == false)
@@ -482,7 +523,9 @@ struct CullSessionRestoreTests {
             scope: .allPhotos(),
             sortOrder: .default,
             marks: ["asset-0": "delete", "asset-1": "keep"],
-            positionAnchors: ["asset-0"]
+            positionAnchors: ["asset-0"],
+            // A complete listing: the empty-list guard, not limited access, must protect the marks.
+            prunesSavedMarks: true
         )
 
         #expect(store.load() == nil, "Marks were erased by a fetch that returned nothing")
@@ -498,7 +541,9 @@ struct CullSessionRestoreTests {
             scope: .allPhotos(),
             sortOrder: .default,
             marks: [:],
-            positionAnchors: []
+            positionAnchors: [],
+            // A complete listing with nothing to restore: the write-back still runs.
+            prunesSavedMarks: true
         )
 
         let record = try #require(savedRecord(store))

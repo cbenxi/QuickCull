@@ -81,7 +81,9 @@ cost the other its data. When extending a persisted model:
 - **Check that old data cannot reach the new branch.** `CullScope.year` is safe because a file
   written earlier can never carry `kind == .year`.
 - **Never let a decoder fail the whole restore over one unknown value.** `CullDecision` skips
-  storage values it does not recognise, which is what will let `.favorited` be removed later.
+  storage values it does not recognise, which is how `.favorited` left the enum (favorites now
+  live in the system photo library, PRD 5.5) without a file migration: older files still load and
+  that entry is skipped on restore.
 
 ---
 

@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "accessibilityIdentifier 命名与放置约定：新增收藏角标标识符 photo.favoriteBadge，避免容器折叠子元素"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "测试要求：ViewModel 依赖注入协议与 fake 样板；删除/收藏等系统写入路径不走 UI 测试；模拟器隔离约定"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "@Observable 状态归属与派生状态约定：收藏状态以系统库为准，交 ViewModel 持有"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "PhotoKit 访问与持久化格式约定：进度文件未知 marks 值逐条跳过，收藏不写入本地进度文件"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨层数据流梳理：系统照片库 isFavorite → 服务协议 → ViewModel → 角标/动画/alert"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用既有 PhotoDeleting/SystemPhotoDeleter 样板与 PhotoCardView 已实现的心形动画，避免重复实现"}

@@ -55,7 +55,7 @@ struct CullProgressStoreTests {
             scope: .album(identifier: "album-1", title: "旅行"),
             sortOrder: .oldestFirst,
             anchors: ["asset-3", "asset-4", "asset-2"],
-            marks: ["asset-1": "delete", "asset-2": "keep", "asset-3": "favorited"]
+            marks: ["asset-1": "delete", "asset-2": "keep", "asset-3": "delete"]
         )
         store.save(file)
 
@@ -227,14 +227,29 @@ struct CullProgressStoreTests {
         #expect(loaded?[.photos]?.marks == ["asset-0": "delete"])
     }
 
+    /// A file written when favorites were still a clean-up decision still loads: marks are plain
+    /// strings, so the legacy value costs nothing at decode time. Restore skips that entry on its
+    /// own (PRD 5.5, covered in `CullSessionRestoreTests`).
+    @Test func legacyFavoritedMarkStillLoadsTheRecord() {
+        let (store, url) = makeFileStore()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        write(#"{"version": 1, "records": {"photos": {"scope": {"kind": "allPhotos", "title": "所有照片"}, "sortOrder": "newestFirst", "positionAnchors": ["asset-0"], "marks": {"asset-0": "delete", "asset-1": "favorited"}}}}"#, to: url)
+
+        let loaded = store.load()
+        #expect(loaded?[.photos]?.marks["asset-0"] == "delete")
+        #expect(loaded?[.photos]?.marks["asset-1"] == "favorited")
+    }
+
     // MARK: - Decision storage values
 
-    /// Marks are kept as strings so a value this build does not know can be skipped one by one,
-    /// which is what lets `.favorited` leave `CullDecision` later without a file migration.
+    /// Marks are kept as strings so a value this build does not know can be skipped one by one.
+    /// `"favorited"` is one of them now that favorites live in the system photo library (PRD 5.5):
+    /// files written by earlier builds must still load, with that entry skipped on restore.
     @Test func unknownMarkValueDecodesAsNil() {
         #expect(CullDecision(storageValue: "delete") == .delete)
         #expect(CullDecision(storageValue: "keep") == .keep)
-        #expect(CullDecision(storageValue: "favorited") == .favorited)
+        #expect(CullDecision(storageValue: "favorited") == nil)
         #expect(CullDecision(storageValue: "archived") == nil)
         #expect(CullDecision(storageValue: "") == nil)
     }
@@ -243,11 +258,10 @@ struct CullProgressStoreTests {
         #expect(CullDecision.undecided.storageValue == nil)
         #expect(CullDecision.keep.storageValue == "keep")
         #expect(CullDecision.delete.storageValue == "delete")
-        #expect(CullDecision.favorited.storageValue == "favorited")
     }
 
     @Test func storageValuesRoundTrip() throws {
-        for decision in [CullDecision.keep, .delete, .favorited] {
+        for decision in [CullDecision.keep, .delete] {
             let raw = try #require(decision.storageValue)
             #expect(CullDecision(storageValue: raw) == decision)
         }

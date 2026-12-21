@@ -1,3 +1,4 @@
+import Foundation
 import Photos
 
 @Observable
@@ -10,7 +11,23 @@ final class PhotoLibraryService {
     /// Apple's smart albums, minus the ones `isExcluded(_:)` filters out.
     private(set) var systemAlbums: [PHAssetCollection] = []
 
+    /// Whether every fetch should report an empty library. Only UI tests pass the launch argument:
+    /// it lets the cleanup pages reach their empty state without erasing the seeded photos.
+    private var reportsEmptyLibrary: Bool {
+        ProcessInfo.processInfo.arguments.contains(QuickCullApp.emptyLibraryArgument)
+    }
+
+    /// An empty fetch result that reads nothing from the photo library.
+    private static func emptyFetchResult() -> PHFetchResult<PHAsset> {
+        PHAsset.fetchAssets(withLocalIdentifiers: [], options: nil)
+    }
+
     func fetchAllPhotos(sortOrder: CullSortOrder = .default) -> PHFetchResult<PHAsset> {
+        if reportsEmptyLibrary {
+            let result = Self.emptyFetchResult()
+            allPhotos = result
+            return result
+        }
         let options = PHFetchOptions()
         options.sortDescriptors = sortOrder.sortDescriptors
         options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
@@ -20,6 +37,11 @@ final class PhotoLibraryService {
     }
 
     func fetchAllVideos(sortOrder: CullSortOrder = .default) -> PHFetchResult<PHAsset> {
+        if reportsEmptyLibrary {
+            let result = Self.emptyFetchResult()
+            allVideos = result
+            return result
+        }
         let options = PHFetchOptions()
         options.sortDescriptors = sortOrder.sortDescriptors
         options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.video.rawValue)
@@ -37,6 +59,7 @@ final class PhotoLibraryService {
         mediaType: PHAssetMediaType? = nil,
         sortOrder: CullSortOrder = .default
     ) -> PHFetchResult<PHAsset> {
+        if reportsEmptyLibrary { return Self.emptyFetchResult() }
         let options = PHFetchOptions()
         options.sortDescriptors = sortOrder.sortDescriptors
         if let mediaType {
@@ -60,6 +83,7 @@ final class PhotoLibraryService {
         sortOrder: CullSortOrder = .default,
         calendar: Calendar = .current
     ) -> PHFetchResult<PHAsset>? {
+        if reportsEmptyLibrary { return Self.emptyFetchResult() }
         guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)),
               let end = calendar.date(from: DateComponents(year: year + 1, month: 1, day: 1)) else {
             return nil
@@ -97,6 +121,11 @@ final class PhotoLibraryService {
     /// the page asking, and this service does not know which page that is. `ScopeCatalog` drops
     /// them once it has counted.
     func fetchAlbums() {
+        if reportsEmptyLibrary {
+            userAlbums = []
+            systemAlbums = []
+            return
+        }
         var user: [PHAssetCollection] = []
         var system: [PHAssetCollection] = []
 

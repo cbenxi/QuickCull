@@ -53,14 +53,15 @@ struct CullSessionTests {
         #expect(session.undoStack[0].newDecision == .delete)
     }
 
-    @Test func countsTrackEachDecisionKind() {
+    @Test func countsTrackKeepsAndDeletes() {
         let session = makeSession(4)
         session.setDecision(.keep, forIdentifier: "asset-0")
-        session.setDecision(.favorited, forIdentifier: "asset-1")
+        session.setDecision(.keep, forIdentifier: "asset-1")
         session.setDecision(.delete, forIdentifier: "asset-2")
 
-        #expect(session.keepCount == 2) // favorited photos are kept, not deleted
+        #expect(session.keepCount == 2)
         #expect(session.deleteCount == 1)
+        #expect(session.markCount == 3)
         #expect(session.reviewedCount == 3)
         #expect(session.totalCount == 4)
     }
@@ -138,28 +139,16 @@ struct CullSessionTests {
         #expect(session.canUndo == false)
     }
 
-    @Test func favoriteIsNotUndoable() {
-        let session = makeSession(2)
-        session.setDecision(.delete, forIdentifier: "asset-0")
-        session.setDecision(.favorited, forIdentifier: "asset-1")
-
-        _ = session.undo()
-
-        #expect(session.decision(forIdentifier: "asset-0") == .undecided)
-        #expect(session.decision(forIdentifier: "asset-1") == .favorited)
-        #expect(session.canUndo == false)
-    }
-
     @Test func keepOnPendingDeleteMakesThatDeleteUnundoable() {
         let session = makeSession(2)
         session.setDecision(.delete, forIdentifier: "asset-0")
         session.setDecision(.delete, forIdentifier: "asset-1")
-        session.setDecision(.favorited, forIdentifier: "asset-0")
+        session.setDecision(.keep, forIdentifier: "asset-0")
 
         _ = session.undo()
 
         #expect(session.decision(forIdentifier: "asset-1") == .undecided)
-        #expect(session.decision(forIdentifier: "asset-0") == .favorited)
+        #expect(session.decision(forIdentifier: "asset-0") == .keep)
         #expect(session.canUndo == false)
     }
 
@@ -252,6 +241,9 @@ struct CullSessionTests {
     }
 
     // MARK: - Library changes
+    //
+    // Every call passes `prunesMissingMarks` explicitly: the default reads the simulator's live
+    // photo authorization status, so these tests would silently change meaning under limited access.
 
     @Test func reconcileDropsMarksAndUndoEntriesForPhotosThatAreGone() {
         let session = makeSession(3)
@@ -259,7 +251,7 @@ struct CullSessionTests {
         session.setDecision(.keep, forIdentifier: "asset-1")
         session.setDecision(.delete, forIdentifier: "asset-2")
 
-        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-1", "asset-2"])
+        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-1", "asset-2"], prunesMissingMarks: true)
 
         #expect(session.decision(forIdentifier: "asset-0") == .undecided)
         #expect(session.decision(forIdentifier: "asset-1") == .keep)
@@ -271,7 +263,7 @@ struct CullSessionTests {
         let session = makeSession(3)
         session.moveToIndex(2)
 
-        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-1", "asset-2"])
+        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-1", "asset-2"], prunesMissingMarks: true)
 
         #expect(session.currentIndex == 1)
     }
@@ -281,7 +273,7 @@ struct CullSessionTests {
         session.moveToIndex(1)
         let current = ["asset-0", "asset-2", "asset-3"]
 
-        session.reconcile(previous: ["asset-0", "asset-1", "asset-2", "asset-3"], current: current)
+        session.reconcile(previous: ["asset-0", "asset-1", "asset-2", "asset-3"], current: current, prunesMissingMarks: true)
 
         #expect(session.currentIndex == 1)
         #expect(current[session.currentIndex] == "asset-2")
@@ -291,7 +283,7 @@ struct CullSessionTests {
         let session = makeSession(3)
         session.moveToIndex(2)
 
-        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-0", "asset-1"])
+        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-0", "asset-1"], prunesMissingMarks: true)
 
         #expect(session.currentIndex == 1)
     }
@@ -300,7 +292,7 @@ struct CullSessionTests {
         let session = makeSession(2)
         session.moveToIndex(1)
 
-        session.reconcile(previous: ["asset-0", "asset-1"], current: ["new", "asset-0", "asset-1"])
+        session.reconcile(previous: ["asset-0", "asset-1"], current: ["new", "asset-0", "asset-1"], prunesMissingMarks: true)
 
         #expect(session.currentIndex == 2)
     }
@@ -310,7 +302,7 @@ struct CullSessionTests {
         session.moveToIndex(2)
         session.setDecision(.delete, forIdentifier: "asset-2")
 
-        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-2"])
+        session.reconcile(previous: ["asset-0", "asset-1", "asset-2"], current: ["asset-2"], prunesMissingMarks: true)
 
         #expect(session.undoStack.first?.index == 0)
         _ = session.undo()
@@ -323,7 +315,7 @@ struct CullSessionTests {
         session.moveToIndex(1)
         session.setDecision(.delete, forIdentifier: "asset-1")
 
-        session.reconcile(previous: ["asset-0", "asset-1"], current: [])
+        session.reconcile(previous: ["asset-0", "asset-1"], current: [], prunesMissingMarks: true)
 
         #expect(session.currentIndex == 0)
         #expect(session.decisions.isEmpty)

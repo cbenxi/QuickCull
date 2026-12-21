@@ -39,15 +39,13 @@ struct SortOrderTests {
         let session = makeSession()
         session.setDecision(.delete, forIdentifier: "asset-0")
         session.setDecision(.keep, forIdentifier: "asset-1")
-        session.setDecision(.favorited, forIdentifier: "asset-2")
 
         session.applySortOrder(.oldestFirst, assets: nil)
 
         #expect(session.sortOrder == .oldestFirst)
-        #expect(session.markCount == 3)
+        #expect(session.markCount == 2)
         #expect(session.decision(forIdentifier: "asset-0") == .delete)
         #expect(session.decision(forIdentifier: "asset-1") == .keep)
-        #expect(session.decision(forIdentifier: "asset-2") == .favorited)
     }
 
     /// Unlike a scope switch, re-ordering keeps the undo history: the actions still refer to photos
@@ -76,6 +74,9 @@ struct SortOrderTests {
     //
     // A sort change reaches `reconcile(previous:current:)` by way of `replaceAssets(with:)`. The
     // list holds the same identifiers in a different sequence, which is the case these cover.
+    //
+    // Every call passes `prunesMissingMarks` explicitly: the default reads the simulator's live
+    // photo authorization status, and these tests are about a complete list.
 
     @Test func reversingTheOrderKeepsEveryMark() {
         let session = makeSession()
@@ -83,7 +84,7 @@ struct SortOrderTests {
         session.setDecision(.keep, forIdentifier: "asset-5")
 
         let identifiers = (0..<6).map { "asset-\($0)" }
-        session.reconcile(previous: identifiers, current: identifiers.reversed())
+        session.reconcile(previous: identifiers, current: identifiers.reversed(), prunesMissingMarks: true)
 
         #expect(session.markCount == 2)
         #expect(session.decision(forIdentifier: "asset-0") == .delete)
@@ -97,7 +98,7 @@ struct SortOrderTests {
         let before = session.currentIdentifier
 
         let identifiers = (0..<6).map { "asset-\($0)" }
-        session.reconcile(previous: identifiers, current: identifiers.reversed())
+        session.reconcile(previous: identifiers, current: identifiers.reversed(), prunesMissingMarks: true)
 
         // `currentIdentifier` reads through `fixedIdentifiers`, whose order a test cannot change,
         // so assert on the index reconcile picked: "asset-1" sits at index 4 of the reversed list.
@@ -111,7 +112,7 @@ struct SortOrderTests {
         session.setDecision(.delete, forIdentifier: "asset-1")
 
         let identifiers = (0..<6).map { "asset-\($0)" }
-        session.reconcile(previous: identifiers, current: identifiers.reversed())
+        session.reconcile(previous: identifiers, current: identifiers.reversed(), prunesMissingMarks: true)
 
         let action = session.undoStack.last
         #expect(action?.assetIdentifier == "asset-1")

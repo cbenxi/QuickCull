@@ -9,8 +9,11 @@ import SwiftUI
 /// **Purely presentational: it takes no touches at all.** The quickest way out of this overlay is
 /// to do the thing it describes, and that swipe has to land on the card underneath and count
 /// (PRD AC3). A hit-testable backdrop would absorb the drag even if it only recognised taps, so
-/// both ways out — the tap and the first swipe — are wired at the call site, which already owns
-/// the card's gestures. `markGestureHintSeen()` is idempotent, so it does not matter which arrives.
+/// the overlay stays out of hit testing and the ways out live at the call site, which already
+/// owns the page: the card's gestures handle a swipe or a tap on the photo, the cleanup page adds
+/// a window tap catcher (`catchingFirstTap`) for a tap anywhere else, and its toolbar and bottom
+/// bar only dismiss the hint while it is up. `markGestureHintSeen()` is idempotent, so it does
+/// not matter which arrives first.
 struct GestureHintOverlay: View {
     var body: some View {
         ZStack {

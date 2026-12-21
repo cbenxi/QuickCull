@@ -16,20 +16,43 @@ extension XCTestCase {
     /// assertion, and a sticky onboarding flag would make the hint appear in some runs and not
     /// others.
     ///
-    /// - Parameter dismissesGestureHint: Pass false to leave the hint up, for tests about the hint
-    ///   itself.
+    /// - Parameters:
+    ///   - dismissesGestureHint: Pass false to leave the hint up, for tests about the hint
+    ///     itself.
+    ///   - onboardingSuite: When set, the first-run flags are kept in this dedicated defaults
+    ///     suite instead of memory, so a relaunch in the same suite sees what the previous
+    ///     launch wrote. Pass the same name to both launches of a cold-start test.
+    ///   - resetsOnboarding: When true (the default) the launch starts as a first run. With a
+    ///     suite, the suite is cleared first, so the first launch of a cold-start test starts
+    ///     clean and its relaunch passes false. Without a suite, false falls back to the app's
+    ///     real `UserDefaults.standard`.
+    ///   - emptyLibrary: Pass true to make the app report an empty photo library, so the
+    ///     cleanup pages reach their empty state without touching the seeded photos.
     @discardableResult
-    func launchQuickCull(dismissesGestureHint: Bool = true) -> XCUIApplication {
+    func launchQuickCull(
+        dismissesGestureHint: Bool = true,
+        onboardingSuite: String? = nil,
+        resetsOnboarding: Bool = true,
+        emptyLibrary: Bool = false
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         // Must match QuickCullApp.inMemoryTagsArgument, .inMemoryProgressArgument,
-        // .inMemoryQuotaArgument and .resetOnboardingArgument; the UI test target cannot import
-        // the app.
+        // .inMemoryQuotaArgument, .resetOnboardingArgument, .onboardingSuiteArgument and
+        // .emptyLibraryArgument; the UI test target cannot import the app.
         app.launchArguments += [
             "-UITestInMemoryTags",
             "-UITestInMemoryProgress",
             "-UITestInMemoryQuota",
-            "-UITestResetOnboarding",
         ]
+        if let onboardingSuite {
+            app.launchArguments += ["-UITestOnboardingSuite", onboardingSuite]
+        }
+        if resetsOnboarding {
+            app.launchArguments.append("-UITestResetOnboarding")
+        }
+        if emptyLibrary {
+            app.launchArguments.append("-UITestEmptyLibrary")
+        }
         app.launch()
         grantPhotoAccessIfPrompted(app)
         if dismissesGestureHint {

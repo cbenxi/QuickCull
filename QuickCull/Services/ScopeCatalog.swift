@@ -113,7 +113,11 @@ final class ScopeCatalogStore {
     func startObservingLibrary() {
         guard observesLibrary, libraryObserver == nil else { return }
         libraryObserver = PhotoLibraryObserver { [weak self] _ in
-            Task { @MainActor in self?.invalidate() }
+            // Resolve the weak reference before starting the task. Capturing the weak `self`
+            // storage in the task's @Sendable closure is a Swift 6 concurrency error, while the
+            // resolved constant is safe to hand over: the store is main-actor isolated.
+            guard let self else { return }
+            Task { @MainActor in self.invalidate() }
         }
     }
 

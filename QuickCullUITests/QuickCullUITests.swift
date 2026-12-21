@@ -54,18 +54,38 @@ final class QuickCullUITests: XCTestCase {
         )
     }
 
+    // MARK: - Favorites (PRD 5.5)
+
+    /// Favorites are written to the system photo library, not to the clean-up session, so the
+    /// photo keeps no keep or delete mark and the counts stay at zero.
     func testDoubleTapFavoritesCurrentPhoto() throws {
         let app = launchQuickCull()
         try waitForCleanupScreen(app)
 
-        element(app, "photo.card").doubleTap()
+        let card = element(app, "photo.card")
+        let favoriteBadge = element(app, "photo.favoriteBadge")
+        XCTAssertTrue(clearFavoriteOnCurrentPhoto(app), "Could not clear a leftover favorite")
 
-        let badge = element(app, "photo.decisionBadge")
+        card.doubleTap()
+
         XCTAssertTrue(
-            badge.waitForExistence(timeout: 10),
+            favoriteBadge.waitForExistence(timeout: 10),
             "No favorite badge appeared after double tapping the photo"
         )
-        XCTAssertEqual(badge.label, "已收藏")
+        XCTAssertEqual(favoriteBadge.label, "已收藏")
+        XCTAssertFalse(
+            element(app, "photo.decisionBadge").exists,
+            "Favoriting the photo also marked it as kept or deleted"
+        )
+        XCTAssertEqual(element(app, "progress.keep").label, "0")
+        XCTAssertEqual(element(app, "progress.delete").label, "0")
+
+        // Put the simulator's photo library back the way it was found.
+        card.doubleTap()
+        XCTAssertTrue(
+            favoriteBadge.waitForNonExistence(timeout: 10),
+            "Double tapping again did not remove the favorite"
+        )
     }
 
     // MARK: - Undo
@@ -199,5 +219,22 @@ final class QuickCullUITests: XCTestCase {
             waitForLabel(summary, "1 张照片待删除"),
             "Unmarking from the full image should drop the photo and return to the grid"
         )
+    }
+}
+
+extension XCTestCase {
+    /// Clears a favorite left on the photo on screen, so a test starts from a known state.
+    ///
+    /// Favorites are saved to the simulator's photo library and outlive the app, unlike the marks
+    /// and flags that launch arguments reset. Without this, a favorite left behind by an earlier
+    /// test would make the next test's double tap clear it instead of setting it.
+    ///
+    /// - Returns: true when there was no favorite to clear, or the cleared favorite disappeared.
+    @discardableResult
+    func clearFavoriteOnCurrentPhoto(_ app: XCUIApplication) -> Bool {
+        let badge = element(app, "photo.favoriteBadge")
+        guard badge.exists else { return true }
+        element(app, "photo.card").doubleTap()
+        return badge.waitForNonExistence(timeout: 10)
     }
 }

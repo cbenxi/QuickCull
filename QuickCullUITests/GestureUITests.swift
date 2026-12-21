@@ -55,15 +55,29 @@ final class GestureUITests: XCTestCase {
         let app = launchQuickCull()
         try waitForCleanupScreen(app)
 
-        element(app, "photo.card").doubleTap()
+        let card = element(app, "photo.card")
+        let favoriteBadge = element(app, "photo.favoriteBadge")
+        XCTAssertTrue(clearFavoriteOnCurrentPhoto(app), "Could not clear a leftover favorite")
 
-        let badge = element(app, "photo.decisionBadge")
-        XCTAssertTrue(badge.waitForExistence(timeout: 10), "No favorite badge appeared")
-        XCTAssertEqual(badge.label, "已收藏")
+        card.doubleTap()
+
+        XCTAssertTrue(favoriteBadge.waitForExistence(timeout: 10), "No favorite badge appeared")
+        XCTAssertEqual(favoriteBadge.label, "已收藏")
 
         XCTAssertFalse(
             button(app, "toolbar.undo").exists,
             "An undo button appeared after a favorite, which is not in the undo history"
+        )
+        XCTAssertFalse(
+            element(app, "photo.decisionBadge").exists,
+            "Favoriting the photo also marked it as kept or deleted"
+        )
+
+        // Put the simulator's photo library back the way it was found.
+        card.doubleTap()
+        XCTAssertTrue(
+            favoriteBadge.waitForNonExistence(timeout: 10),
+            "Double tapping again did not remove the favorite"
         )
     }
 

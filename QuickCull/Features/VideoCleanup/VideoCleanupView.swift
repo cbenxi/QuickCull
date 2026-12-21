@@ -15,6 +15,9 @@ struct VideoCleanupView: View {
     @State private var isPlaying = true
     @State private var showScopeSelection = false
     @State private var shareErrorMessage: String?
+    /// The player's frame in window coordinates, so the first-tap catcher can leave touches that
+    /// land on the video to the player's own gestures.
+    @State private var playerFrame: CGRect = .null
 
     var body: some View {
         ZStack {
@@ -37,6 +40,14 @@ struct VideoCleanupView: View {
                 GestureHintOverlay()
             }
         }
+        // Same rule as the photo page: while the hint is up, the first tap anywhere dismisses it
+        // (AC2), and the catcher lets drags through and leaves the player to the player's own
+        // gestures, so the first swipe still reaches it and counts (AC3).
+        .catchingFirstTap(
+            isActive: showsGestureHint,
+            ignoring: playerFrame,
+            onTap: dismissGestureHint
+        )
         .toolbar(chrome.showsNavigationBar ? .automatic : .hidden, for: .navigationBar)
         .navigationTitle(chrome.showsNavigationBar ? "视频清理" : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -46,7 +57,7 @@ struct VideoCleanupView: View {
             ToolbarItem(placement: .topBarLeading) {
                 if session.canUndo {
                     Button {
-                        viewModel?.undo()
+                        unlessHintShowing { viewModel?.undo() }
                     } label: {
                         Image(systemName: "arrow.uturn.backward")
                     }
@@ -58,8 +69,10 @@ struct VideoCleanupView: View {
                 HStack(spacing: 12) {
                     if let asset = session.currentAsset {
                         Button {
-                            ShareHelper.share(asset: asset) { message in
-                                shareErrorMessage = message
+                            unlessHintShowing {
+                                ShareHelper.share(asset: asset) { message in
+                                    shareErrorMessage = message
+                                }
                             }
                         } label: {
                             Image(systemName: "square.and.arrow.up")
@@ -71,7 +84,7 @@ struct VideoCleanupView: View {
                     // Always present, disabled at zero, so the toolbar does not reshuffle as the
                     // user marks and unmarks videos.
                     Button {
-                        viewModel?.showDeleteReview = true
+                        unlessHintShowing { viewModel?.showDeleteReview = true }
                     } label: {
                         Label("\(session.deleteCount)", systemImage: "trash")
                     }
@@ -139,6 +152,19 @@ struct VideoCleanupView: View {
         }
     }
 
+    /// Runs a control's action, or dismisses the first-run hint instead of acting.
+    ///
+    /// While the hint is showing, the first interaction only dismisses it — the same rule the
+    /// player's tap follows — so a toolbar or bottom-bar button does not act on the tap that
+    /// dismisses the hint.
+    private func unlessHintShowing(_ action: () -> Void) {
+        guard !showsGestureHint else {
+            dismissGestureHint()
+            return
+        }
+        action()
+    }
+
     /// Only over a loaded page that actually has a video on it.
     private var showsGestureHint: Bool {
         guard let viewModel, viewModel.isLoaded else { return false }
@@ -154,10 +180,18 @@ struct VideoCleanupView: View {
 
             if let asset = session.currentAsset {
                 VideoPlayerView(asset: asset, isPlaying: $isPlaying)
+                    // Measured before the swipe modifier: the catcher must ignore the area the
+                    // player's gestures cover, and only that.
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: .global)
+                    } action: { frame in
+                        playerFrame = frame
+                    }
                     .id(asset.localIdentifier)
                     .onSwipeGesture { direction in
                         // The swipe both dismisses the hint and counts: the overlay takes no
-                        // touches, so this fires either way (AC3).
+                        // touches and the tap catcher lets drags through, so this fires either
+                        // way (AC3).
                         dismissGestureHint()
                         isPlaying = false
                         vm.handleSwipe(direction)
@@ -184,8 +218,19 @@ struct VideoCleanupView: View {
                     identifier: session.currentIdentifier,
                     tagStore: tagStore,
                     scopeTitle: scopeTitle,
-                    onScopeTap: { showScopeSelection = true }
+                    onScopeTap: { unlessHintShowing { showScopeSelection = true } }
                 )
+                // While the hint is up, the first tap that lands here only dismisses it: the
+                // catcher sits above the bar, so its tag and scope buttons never see that tap —
+                // the same rule the player's tap follows.
+                .overlay {
+                    if showsGestureHint {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { dismissGestureHint() }
+                            .accessibilityHidden(true)
+                    }
+                }
             }
         }
     }

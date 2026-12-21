@@ -44,8 +44,11 @@ final class VideoCleanupViewModel {
     private func startObservingLibrary() {
         guard libraryObserver == nil else { return }
         libraryObserver = PhotoLibraryObserver { [weak self] change in
+            // Resolve the weak reference before starting the task. Capturing the weak `self`
+            // storage in the task's @Sendable closure is a Swift 6 concurrency error, while the
+            // resolved constant is safe to hand over: the view model is main-actor isolated.
+            guard let self else { return }
             Task { @MainActor in
-                guard let self else { return }
                 let removed = self.session.applyLibraryChange(change)
                 self.tagStore.removeTags(forIdentifiers: removed)
             }

@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "复查 UI 测试是否符合 XCTest/XCTSkip 约定，且未把系统授权框流程纳入新用例"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "复查新增断言只使用无障碍标识符，没有依赖中文文案"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "复查启动参数钩子不改变标志位存储归属，空库钩子不触碰 PHPhotoLibrary.shared() 触发授权框"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "启动参数字符串在 UI 测试 target 与 App target 之间是跨层契约，需两边一致"}

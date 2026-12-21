@@ -74,4 +74,35 @@ struct OnboardingFlagsTests {
         let videoPage = OnboardingFlags(userDefaults: defaults, storageKey: key)
         #expect(videoPage.hasSeenGestureHint)
     }
+
+    /// The UI-test hook behind AC5: a dedicated suite plus the reset starts a clean first run,
+    /// and a later launch against the same suite — without the reset — reads the flag back.
+    @Test func aSuiteLaunchStartsCleanAndKeepsTheFlagForTheNextLaunch() {
+        let suite = "onboarding.test.appSuite"
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        let firstLaunch = QuickCullApp.makeOnboardingFlags(
+            arguments: ["-UITestOnboardingSuite", suite, "-UITestResetOnboarding"]
+        )
+        #expect(firstLaunch.hasSeenGestureHint == false)
+
+        firstLaunch.markGestureHintSeen()
+
+        let relaunch = QuickCullApp.makeOnboardingFlags(
+            arguments: ["-UITestOnboardingSuite", suite]
+        )
+        #expect(relaunch.hasSeenGestureHint)
+    }
+
+    /// Without a suite, the reset keeps the existing UI-test behaviour: memory only, so a second
+    /// launch is a first run again.
+    @Test func resettingWithoutASuiteStaysInMemory() {
+        let arguments = ["-UITestResetOnboarding"]
+
+        let first = QuickCullApp.makeOnboardingFlags(arguments: arguments)
+        first.markGestureHintSeen()
+
+        let second = QuickCullApp.makeOnboardingFlags(arguments: arguments)
+        #expect(second.hasSeenGestureHint == false)
+    }
 }

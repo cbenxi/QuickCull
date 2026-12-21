@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "单元测试用 Swift Testing；测试不应依赖模拟器权限或历史状态，改动测试只做显式参数补齐"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "把 prunesSavedMarks / prunesMissingMarks 作为默认参数测试接缝显式传入的约定；CullDecision 存储值对未知值降级解码；库变化观察者与 MainActor 相关教训"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "沿用既有 ScopeCatalog 库变化回调与 CullSession 持久化模式，做最小改动，不复制新逻辑"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "确认 ViewModel 回调到会话/持久化的行为契约保持不变，测试参数只固定既有语义"}

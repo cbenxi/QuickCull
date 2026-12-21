@@ -18,6 +18,9 @@ struct PhotoCleanupView: View {
     @State private var showScopeSelection = false
     @State private var showSettings = false
     @State private var shareErrorMessage: String?
+    /// The card's frame in window coordinates, so the first-tap catcher can leave touches that
+    /// land on the card to the card's own gestures.
+    @State private var cardFrame: CGRect = .null
 
     var body: some View {
         NavigationStack {
@@ -46,6 +49,25 @@ struct PhotoCleanupView: View {
                     swipeHintOverlay
                 }
             }
+            // While the hint is up, the first tap anywhere dismisses it (AC2). The catcher lets
+            // drags through and leaves the card to the card's own gestures, so the first swipe
+            // still reaches the card and counts (AC3).
+            .catchingFirstTap(
+                isActive: showsGestureHint,
+                ignoring: cardFrame,
+                onTap: dismissGestureHint
+            )
+            .alert(
+                favoriteFailureTitle,
+                isPresented: favoriteFailureBinding,
+                presenting: viewModel?.favoriteFailure
+            ) { _ in
+                Button("好", role: .cancel) {
+                    viewModel?.clearFavoriteFailure()
+                }
+            } message: { failure in
+                Text(favoriteFailureMessage(for: failure))
+            }
             .toolbar(isFullscreen ? .hidden : .automatic, for: .navigationBar)
             .navigationTitle(isFullscreen ? "" : "QuickCull")
             .navigationBarTitleDisplayMode(.inline)
@@ -54,7 +76,7 @@ struct PhotoCleanupView: View {
                     HStack(spacing: 12) {
                         if session.canUndo {
                             Button {
-                                viewModel?.undo()
+                                unlessHintShowing { viewModel?.undo() }
                             } label: {
                                 Image(systemName: "arrow.uturn.backward")
                             }
@@ -63,7 +85,7 @@ struct PhotoCleanupView: View {
                         }
 
                         Button {
-                            showScopeSelection = true
+                            unlessHintShowing { showScopeSelection = true }
                         } label: {
                             Image(systemName: "line.3.horizontal.decrease.circle")
                         }
@@ -75,8 +97,10 @@ struct PhotoCleanupView: View {
                     HStack(spacing: 12) {
                         if let asset = session.currentAsset {
                             Button {
-                                ShareHelper.share(asset: asset) { message in
-                                    shareErrorMessage = message
+                                unlessHintShowing {
+                                    ShareHelper.share(asset: asset) { message in
+                                        shareErrorMessage = message
+                                    }
                                 }
                             } label: {
                                 Image(systemName: "square.and.arrow.up")
@@ -88,7 +112,7 @@ struct PhotoCleanupView: View {
                         // Always present, disabled at zero, so the toolbar does not reshuffle as
                         // the user marks and unmarks photos.
                         Button {
-                            viewModel?.showDeleteReview = true
+                            unlessHintShowing { viewModel?.showDeleteReview = true }
                         } label: {
                             Label("\(session.deleteCount)", systemImage: "trash")
                         }
@@ -97,7 +121,7 @@ struct PhotoCleanupView: View {
                         .accessibilityIdentifier("toolbar.deleteReview")
 
                         Button {
-                            showSettings = true
+                            unlessHintShowing { showSettings = true }
                         } label: {
                             Image(systemName: "gearshape")
                         }
@@ -146,7 +170,8 @@ struct PhotoCleanupView: View {
                 session: session,
                 photoLibraryService: photoLibraryService,
                 tagStore: tagStore,
-                progressStore: progressStore
+                progressStore: progressStore,
+                favoriter: SystemPhotoFavoriter()
             )
             self.viewModel = vm
             vm.loadPhotos()
@@ -165,14 +190,24 @@ struct PhotoCleanupView: View {
             if let asset = session.currentAsset {
                 PhotoCardView(
                     asset: asset,
-                    decision: session.decisionFor(asset)
+                    decision: session.decisionFor(asset),
+                    isFavorite: vm.isCurrentPhotoFavorite,
+                    favoriteAnimationTrigger: vm.favoriteAnimationTrigger
                 )
+                // Measured before the swipe modifier and the padding: the catcher must ignore the
+                // area the card's gestures cover, and only that.
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .global)
+                } action: { frame in
+                    cardFrame = frame
+                }
                 .id(asset.localIdentifier)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("photo.card")
                 .onSwipeGesture { direction in
                     // Doing the gesture is the fastest way past the hint, and that swipe still
-                    // counts — the overlay takes no touches, so this fires either way (AC3).
+                    // counts — the overlay takes no touches and the tap catcher lets drags
+                    // through, so this fires either way (AC3).
                     dismissGestureHint()
                     showSwipeDirectionHint(direction)
                     vm.handleSwipe(direction)
@@ -184,7 +219,7 @@ struct PhotoCleanupView: View {
                         dismissGestureHint()
                         return
                     }
-                    vm.toggleFavorite()
+                    Task { await vm.toggleFavorite() }
                 }
                 .onTapGesture(count: 1) {
                     // While the hint is up, a tap only dismisses it. Toggling fullscreen in the
@@ -207,8 +242,19 @@ struct PhotoCleanupView: View {
                     identifier: session.currentIdentifier,
                     tagStore: tagStore,
                     scopeTitle: scopeTitle,
-                    onScopeTap: { showScopeSelection = true }
+                    onScopeTap: { unlessHintShowing { showScopeSelection = true } }
                 )
+                // While the hint is up, the first tap that lands here only dismisses it: the
+                // catcher sits above the bar, so its tag and scope buttons never see that tap —
+                // the same rule the card's taps follow.
+                .overlay {
+                    if showsGestureHint {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { dismissGestureHint() }
+                            .accessibilityHidden(true)
+                    }
+                }
             }
         }
     }
@@ -217,6 +263,47 @@ struct PhotoCleanupView: View {
         guard !onboardingFlags.hasSeenGestureHint else { return }
         withAnimation(.easeInOut(duration: 0.2)) {
             onboardingFlags.markGestureHintSeen()
+        }
+    }
+
+    /// Runs a control's action, or dismisses the first-run hint instead of acting.
+    ///
+    /// While the hint is showing, the first interaction only dismisses it — the same rule the
+    /// card's tap gestures follow — so a toolbar or bottom-bar button does not act on the tap
+    /// that dismisses the hint.
+    private func unlessHintShowing(_ action: () -> Void) {
+        guard !showsGestureHint else {
+            dismissGestureHint()
+            return
+        }
+        action()
+    }
+
+    // MARK: - Favorite failure
+
+    private var favoriteFailureBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel?.favoriteFailure != nil },
+            set: { if !$0 { viewModel?.clearFavoriteFailure() } }
+        )
+    }
+
+    private var favoriteFailureTitle: String {
+        switch viewModel?.favoriteFailure {
+        case .favorite: "无法收藏"
+        case .unfavorite: "无法取消收藏"
+        case nil: ""
+        }
+    }
+
+    /// PhotoKit only answers success or failure, so the wording covers the usual cause — a photo
+    /// the user has not granted under limited access — without claiming it is the only one.
+    private func favoriteFailureMessage(for failure: FavoriteFailure) -> String {
+        switch failure {
+        case .favorite:
+            "系统照片库未能保存这次收藏。如果你在「有限访问」模式下，请先在设置中允许访问这张照片，再重试。"
+        case .unfavorite:
+            "系统照片库未能取消这次收藏。如果你在「有限访问」模式下，请先在设置中允许访问这张照片，再重试。"
         }
     }
 

@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "核对新增角标/alert 的 accessibilityIdentifier 放置，容器不折叠交互子元素"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "核对测试分层：fake 单测覆盖成功/失败路径，UI 测试只覆盖元素存在与状态，不触发系统授权框"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "核对收藏状态唯一来源与可观察状态设计，避免视图复制状态后不刷新"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "核对进度文件兼容性：旧 favorited 值安全跳过、不升级文件版本、有限访问 withheldMarks 行为不被破坏"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对 PhotoKit → 协议 → ViewModel → View 各层契约与失败处理一致"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "核对没有重复实现既有抽象（PhotoDeleting 样板、triggerFavoriteAnimation、CullDecision 解码机制）"}
