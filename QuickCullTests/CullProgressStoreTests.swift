@@ -9,13 +9,13 @@ struct CullProgressStoreTests {
     // MARK: - Helpers
 
     private func makeRecord(
-        scope: CullScope = .allPhotos(),
+        scope: CullScope? = nil,
         sortOrder: CullSortOrder? = .newestFirst,
         anchors: [String] = ["asset-0"],
         marks: [String: String] = ["asset-0": "delete"]
     ) -> CullProgressRecord {
         CullProgressRecord(
-            scope: scope,
+            scope: scope ?? .allPhotos(),
             sortOrder: sortOrder,
             positionAnchors: anchors,
             marks: marks

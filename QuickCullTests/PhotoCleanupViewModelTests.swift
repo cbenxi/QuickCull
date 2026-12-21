@@ -42,14 +42,14 @@ struct PhotoCleanupViewModelTests {
 
     private func makeViewModel(
         _ count: Int = 3,
-        favoriter: FakePhotoFavoriter = FakePhotoFavoriter()
+        favoriter: FakePhotoFavoriter? = nil
     ) -> PhotoCleanupViewModel {
         let session = CullSession(fixedIdentifiers: (0..<count).map { "asset-\($0)" })
         return PhotoCleanupViewModel(
             session: session,
             photoLibraryService: PhotoLibraryService(),
             tagStore: TagStore(userDefaults: nil),
-            favoriter: favoriter
+            favoriter: favoriter ?? FakePhotoFavoriter()
         )
     }
 
